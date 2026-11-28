@@ -8,7 +8,7 @@
 // Coordinates inside this file are "local": x is forward (the way the
 // fighter faces), y is up, and (0, 0) is the middle of the feet.
 
-import { getMove, moveLength, type CharacterDef } from '../sim/character';
+import { getMove, type AttackStyle, type CharacterDef, type MoveDef, type MoveSpec } from '../sim/character';
 import { toPx } from '../sim/fixed';
 import { Action, MoveSlot, type FighterState } from '../sim/types';
 
@@ -161,6 +161,11 @@ interface Leg {
   lift: number;
 }
 
+/**
+ * Everything that sets how a fighter stands in one moment. All numbers may
+ * have fractions: picture-based fighters are drawn between pixels, and the
+ * kit drawing rounds them.
+ */
 export interface Pose {
   /** Body sinks by this many pixels (breathing, crouching). */
   bob: number;
@@ -181,35 +186,60 @@ export interface Pose {
   streaks: boolean;
   /** The current tick, for parts that move on their own. */
   tick: number;
+  /** Upper body tipped forward around the hips, in radians. */
+  tilt: number;
+  /** Extra tip of the head, in radians. Positive nods forward. */
+  headTilt: number;
+  /** Shoulders twisted toward the front (positive) or away from it (negative), -1 to 1. */
+  turn: number;
+  /** Height scale for squash (below 1) and stretch (above 1). */
+  squash: number;
+  /** Whole-body roll in radians, for tumbling, rolling and spin attacks. */
+  spin: number;
+  /** Sideways shake in pixels, while frozen by a hit. */
+  shake: number;
 }
+
+const TAU = Math.PI * 2;
 
 function mix(a: number, b: number, t: number): number {
-  return Math.round(a + (b - a) * t);
+  return a + (b - a) * t;
 }
 
-const RUN_BACK: Leg[] = [
-  { dx: -5, lift: 1 },
-  { dx: -1, lift: 4 },
-  { dx: 4, lift: 0 },
-  { dx: 0, lift: 0 },
-];
-const RUN_ARMS = [3, 0, -3, 0];
+/** Fast at the start, gentle at the end. */
+function easeOut(t: number): number {
+  const u = 1 - clamp(t, 0, 1);
+  return 1 - u * u * u;
+}
 
-/** The pose of a fighter standing ready, for menus. */
+/** Gentle at both ends. */
+function easeInOut(t: number): number {
+  const u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
+/** The pose of a fighter standing ready, for menus and between moves. */
 export function idlePose(c: CharacterDef, tick: number): Pose {
   const g = geometryOf(c);
+  // Breathing, a slow funky groove in the shoulders, and a weight shift.
+  const breath = (1 - Math.cos((tick / 80) * TAU)) / 2;
+  const groove = Math.sin((tick / 64) * TAU);
+  const sway = Math.sin((tick / 150) * TAU);
   return {
-    bob: (tick >> 4) & 1,
-    // A little groove: the shoulders rock back and forth while waiting.
-    lean: (tick >> 5) & 1,
+    bob: breath * 1.2,
+    lean: 0.7 + groove * 0.9,
     // Feet apart, like someone ready to fight.
     legs: [
-      { dx: -2, lift: 0 },
-      { dx: 2, lift: 0 },
+      { dx: -2.5 + sway * 0.7, lift: 0 },
+      { dx: 2.5 + sway * 0.7, lift: 0 },
     ],
     // Fists up: the front one out at chest height, the back one by the ribs.
-    front: { x: g.torsoW / 2 + 4, y: g.hipY + Math.round(g.torsoH * 0.6), size: 3 },
-    back: { x: -g.torsoW / 2 - 2, y: g.hipY + 2 },
+    front: {
+      x: g.torsoW / 2 + 4 + groove * 0.7,
+      y: g.hipY + g.torsoH * 0.6 + breath * 0.8,
+      size: 3,
+    },
+    back: { x: -g.torsoW / 2 - 2 + groove * 0.5, y: g.hipY + 2 + breath * 0.6 },
     kick: null,
     hurt: false,
     // A quick blink every three seconds or so.
@@ -217,7 +247,116 @@ export function idlePose(c: CharacterDef, tick: number): Pose {
     shout: false,
     streaks: false,
     tick,
+    tilt: 0.05 + groove * 0.035,
+    headTilt: Math.sin((tick / 64) * TAU + 0.9) * 0.06,
+    turn: groove * 0.1,
+    squash: 1 + (0.5 - breath) * 0.02,
+    spin: 0,
+    shake: 0,
   };
+}
+
+/** After the match: the winner dances, everyone else slumps. */
+export function endPose(c: CharacterDef, tick: number, won: boolean): Pose {
+  const g = geometryOf(c);
+  const pose = idlePose(c, tick);
+  const top = g.chinY + g.headH + 2;
+  if (won) {
+    const beat = Math.sin((tick / 14) * Math.PI);
+    pose.bob = Math.abs(beat) * 2;
+    pose.lean = beat * 1.5;
+    pose.tilt = beat * 0.12;
+    pose.headTilt = -beat * 0.18;
+    pose.turn = beat * 0.4;
+    pose.front = { x: g.torsoW / 2 + 1, y: top + 3 * beat, size: 4 };
+    pose.back = { x: -g.torsoW / 2, y: top - 3 * beat };
+    pose.legs = [
+      { dx: -3, lift: Math.max(0, beat) * 3 },
+      { dx: 3, lift: Math.max(0, -beat) * 3 },
+    ];
+    pose.shout = true;
+  } else {
+    pose.bob = 3;
+    pose.lean = -0.5;
+    pose.tilt = 0.4;
+    pose.headTilt = 0.45;
+    pose.turn = -0.2;
+    pose.front = { x: g.torsoW / 2, y: g.hipY - 3, size: 3 };
+    pose.back = { x: -g.torsoW / 2 + 1, y: g.hipY - 4 };
+    pose.blink = true;
+  }
+  return pose;
+}
+
+/** True on the frames where the current attack can hit. */
+export function isStriking(f: FighterState, c: CharacterDef): boolean {
+  if (f.action !== Action.Attack) return false;
+  const m = getMove(c, f.move);
+  return !!m && f.moveFrame >= m.startup && f.moveFrame < m.startup + m.active;
+}
+
+/** The authored numbers of the move in a slot, for its look-only style. */
+function specOf(c: CharacterDef, slot: number): MoveSpec | null {
+  switch (slot) {
+    case MoveSlot.Neutral:
+      return c.spec.moves.neutral;
+    case MoveSlot.Side:
+      return c.spec.moves.side;
+    case MoveSlot.Up:
+      return c.spec.moves.up;
+    case MoveSlot.Air:
+      return c.spec.moves.air;
+    case MoveSlot.Special:
+      return c.spec.special;
+    default:
+      return null;
+  }
+}
+
+type Style = AttackStyle | 'throw';
+
+/** How an attack looks: the author's choice, or a guess from its hitbox. */
+function styleOf(c: CharacterDef, slot: number, m: MoveDef, g: Geometry): Style {
+  if (m.hit.w === 0) return 'throw';
+  const chosen = specOf(c, slot)?.style;
+  if (chosen) return chosen;
+  if (slot === MoveSlot.Special) return c.special.kind === 'leap' ? 'uppercut' : 'headbutt';
+  const x = toPx(m.hit.x);
+  const y = toPx(m.hit.y);
+  const w = toPx(m.hit.w);
+  const h = toPx(m.hit.h);
+  if (slot === MoveSlot.Air && Math.abs(x) < g.torsoW / 2 + 4 && w >= g.torsoW) return 'spin';
+  if (y <= g.hipY + 3) return 'kick';
+  if (y >= g.chinY - 1) return 'uppercut';
+  if (w >= h * 1.6 && w >= 18) return 'swing';
+  return 'punch';
+}
+
+/** The run: feet follow a loop set by how far the fighter has travelled, so they never slide. */
+function runPose(pose: Pose, f: FighterState, c: CharacterDef, g: Geometry): void {
+  const speed = Math.min(1, Math.abs(f.vx) / c.runSpeed);
+  const reach = g.legH * 0.36;
+  // One full loop (two steps) covers this many pixels.
+  const stride = reach * TAU;
+  const phase = ((f.x / 256) * f.facing * TAU) / stride;
+  const lift = g.legH * 0.32;
+  const foot = (p: number): Leg => {
+    const s = Math.sin(p);
+    return { dx: Math.cos(p) * reach * speed, lift: s < 0 ? -s * lift * speed : 0 };
+  };
+  const back = foot(phase + Math.PI);
+  const front = foot(phase);
+  pose.legs = [back, front];
+  // The body is lowest when the legs are far apart, twice per loop.
+  pose.bob = Math.abs(Math.cos(phase)) * 1.6 * speed;
+  pose.lean = 1 + 2.5 * speed;
+  pose.tilt = 0.06 + 0.16 * speed;
+  pose.headTilt = -0.06 * speed;
+  // Arms swing against the legs: the near arm goes with the far leg.
+  const swing = Math.cos(phase + Math.PI) * 4 * speed;
+  pose.front = { x: pose.front.x - 1 + swing, y: pose.front.y - 1 + Math.abs(swing) * 0.3, size: 3 };
+  pose.back = { x: pose.back.x - swing, y: pose.back.y + Math.abs(swing) * 0.3 };
+  pose.turn = Math.cos(phase) * 0.25 * speed;
 }
 
 /** Work out the pose from what the fighter is doing in the fight. */
@@ -229,24 +368,32 @@ export function poseOf(f: FighterState, c: CharacterDef, tick: number): Pose {
 
   if (f.action === Action.Hitstun) {
     // Knocked back: head thrown back, arms flung up, legs kicked forward.
+    const hard = Math.min(1, Math.hypot(f.vx, f.vy) / 2400);
     pose.hurt = true;
     pose.bob = 0;
-    pose.lean = -3;
+    pose.lean = -2.5 - hard;
+    pose.tilt = -0.2 - 0.25 * hard;
+    pose.headTilt = -0.4;
+    pose.turn = -0.3;
     pose.legs = [
-      { dx: 2, lift: 2 },
-      { dx: 5, lift: 3 },
+      { dx: 2, lift: 2 + hard * 2 },
+      { dx: 5, lift: 3.5 + hard * 3 },
     ];
-    pose.front = { x: rest.x, y: g.shoulderY + 6, size: 3 };
-    pose.back = { x: restBack.x - 3, y: g.shoulderY + 4 };
+    pose.front = { x: rest.x - 3, y: g.shoulderY + 6 + hard * 3, size: 3 };
+    pose.back = { x: restBack.x - 4, y: g.shoulderY + 5 + hard * 3 };
     return pose;
   }
 
   if (f.action === Action.Shield) {
     // Crouched behind both forearms.
-    pose.bob = 2;
+    pose.bob = 2.5;
+    pose.lean = 1;
+    pose.tilt = 0.18;
+    pose.headTilt = 0.15;
+    pose.turn = -0.2;
     pose.legs = [
-      { dx: -3, lift: 0 },
-      { dx: 3, lift: 0 },
+      { dx: -3.5, lift: 0 },
+      { dx: 3.5, lift: 0 },
     ];
     pose.front = { x: g.torsoW / 2 + 2, y: g.shoulderY - 1, size: 4 };
     pose.back = { x: g.torsoW / 2 - 1, y: g.shoulderY - 5 };
@@ -255,114 +402,227 @@ export function poseOf(f: FighterState, c: CharacterDef, tick: number): Pose {
 
   if (f.action === Action.Grab) {
     // Both hands shoot forward to catch, then pull back.
-    const reaching = f.moveFrame >= 4 && f.moveFrame < 12;
-    pose.bob = 0;
-    pose.lean = reaching ? 3 : -1;
-    pose.front = { x: g.torsoW / 2 + (reaching ? 12 : 1), y: g.shoulderY - 2, size: 4 };
-    pose.back = { x: g.torsoW / 2 + (reaching ? 9 : -3), y: g.shoulderY - 6 };
+    const frame = f.moveFrame;
+    const reach = frame < 4 ? easeOut(frame / 4) * 0.3 : frame < 12 ? 1 : 1 - easeInOut((frame - 12) / 10);
+    pose.bob = 1;
+    pose.lean = mix(-1, 3.5, reach);
+    pose.tilt = mix(-0.05, 0.25, reach);
+    pose.turn = mix(-0.4, 0.5, reach);
+    pose.front = { x: g.torsoW / 2 + mix(1, 12, reach), y: g.shoulderY - 2, size: 4 };
+    pose.back = { x: g.torsoW / 2 + mix(-3, 9, reach), y: g.shoulderY - 5 };
+    pose.legs = [
+      { dx: -3.5, lift: 0 },
+      { dx: mix(2, 5, reach), lift: 0 },
+    ];
     return pose;
   }
 
   if (f.action === Action.Dodge) {
-    // Tucked into a roll, leaning the way it travels.
+    // Tucked into a ball, rolling the way it travels.
     const forward = f.vx * f.facing >= 0;
-    pose.bob = 4;
-    pose.lean = forward ? 4 : -4;
+    const t = easeInOut(Math.min(1, f.moveFrame / 14));
+    // Tucked for the roll, then standing back up for the last few ticks.
+    const tuck = 1 - easeInOut((f.moveFrame - 14) / 7);
+    pose.bob = 5 * tuck;
+    pose.lean = (forward ? 3 : -3) * tuck;
+    pose.tilt = 0.5 * tuck;
+    pose.headTilt = 0.4 * tuck;
     pose.streaks = forward;
+    pose.spin = (forward ? 1 : -1) * t * TAU;
     pose.legs = [
-      { dx: 2, lift: 4 },
-      { dx: -1, lift: 5 },
+      { dx: 2, lift: 5 },
+      { dx: -1, lift: 6 },
     ];
-    pose.front = { x: rest.x - 3, y: g.hipY + 2, size: 3 };
-    pose.back = { x: restBack.x + 2, y: g.hipY + 2 };
+    pose.front = { x: rest.x - 4, y: g.hipY + 3, size: 3 };
+    pose.back = { x: restBack.x + 3, y: g.hipY + 3 };
     return pose;
   }
 
   if (f.action === Action.Attack) {
     const m = getMove(c, f.move);
     if (!m) return pose;
-    pose.bob = 0;
-    const thrown = m.hit.w === 0;
-    // The fist (or foot) goes to the middle of the hitbox, so the picture is honest.
-    const target = thrown
-      ? { x: g.torsoW / 2 + 11, y: g.shoulderY }
-      : { x: toPx(m.hit.x), y: toPx(m.hit.y) };
-    // A low hitbox is a kick. A high one is a punch.
-    const isKick = !thrown && target.y <= g.hipY + 3 && f.move !== MoveSlot.Special;
-    const fist = thrown
-      ? 3
-      : clamp(Math.round(Math.min(toPx(m.hit.w), toPx(m.hit.h)) / 3), 4, 9);
-    const windUp = { x: -4, y: g.shoulderY + 1 };
-    const frame = f.moveFrame;
-    const airborne = !f.grounded;
-
-    if (frame < m.startup) {
-      // Winding up: pull the fist back, or coil the leg.
-      const t = (frame + 1) / m.startup;
-      pose.lean = -2;
-      if (isKick) pose.legs[1] = { dx: -2, lift: mix(0, 6, t) };
-      else pose.front = { x: mix(rest.x, windUp.x, t), y: mix(rest.y, windUp.y, t), size: 3 };
-    } else if (frame < m.startup + m.active) {
-      pose.lean = 3;
-      pose.shout = true;
-      if (isKick) {
-        pose.lean = -2;
-        pose.kick = target;
-      } else {
-        pose.front = { ...target, size: fist };
-        // The back arm swings the other way for balance.
-        pose.back = { x: restBack.x - 4, y: g.shoulderY - 2 };
-      }
-      if (f.move === MoveSlot.Special && !thrown) {
-        pose.streaks = true;
-        pose.lean = 4;
-      }
-    } else {
-      const t = (frame - m.startup - m.active + 1) / m.recovery;
-      pose.lean = 1;
-      if (isKick) pose.legs[1] = { dx: mix(6, 2, t), lift: mix(4, 0, t) };
-      else pose.front = { x: mix(target.x, rest.x, t), y: mix(target.y, rest.y, t), size: 3 };
-    }
-    // The move's last frame already equals the rest pose, so it does not snap.
-    if (frame >= moveLength(m) - 1) pose.lean = 0;
-    if (airborne) {
-      pose.legs[0] = { dx: -3, lift: 5 };
-      if (!isKick) pose.legs[1] = { dx: 1, lift: 3 };
-    }
+    attackPose(pose, f, c, m, g, rest, restBack);
     return pose;
   }
 
   if (!f.grounded) {
+    // In the air: tucked while rising, spread out while falling, with
+    // everything in between, so the change is smooth.
+    const rise = clamp(-f.vy / c.jumpVel, -1, 1);
+    const up = Math.max(0, rise);
+    const down = Math.max(0, -rise);
+    const drift = clamp((f.vx * f.facing) / Math.max(1, c.airSpeed), -1, 1);
     pose.bob = 0;
-    if (f.vy < 0) {
-      // Going up: knees tucked, arms raised.
-      pose.legs = [
-        { dx: -2, lift: 5 },
-        { dx: 3, lift: 7 },
-      ];
-      pose.front = { x: rest.x, y: g.shoulderY + 5, size: 3 };
-      pose.back = { x: restBack.x - 2, y: g.shoulderY + 3 };
-    } else {
-      // Falling: legs apart, arms out.
-      pose.legs = [
-        { dx: -4, lift: 2 },
-        { dx: 4, lift: 1 },
-      ];
-      pose.front = { x: rest.x + 3, y: g.shoulderY + 2, size: 3 };
-      pose.back = { x: restBack.x - 4, y: g.shoulderY + 2 };
-    }
+    pose.lean = 1 + drift * 1.5;
+    pose.tilt = 0.08 * drift - 0.1 * up + 0.05 * down;
+    pose.headTilt = -0.12 * up + 0.1 * down;
+    pose.legs = [
+      { dx: mix(-3, -2, up) - down, lift: mix(2, 5, up) },
+      { dx: mix(3, 3, up) + down, lift: mix(1.5, 7, up) },
+    ];
+    pose.front = { x: rest.x + 2 * down, y: g.shoulderY + mix(2, 5, up) + down, size: 3 };
+    pose.back = { x: restBack.x - 2 - 2 * down, y: g.shoulderY + mix(2, 4, up) + down };
+    pose.squash = 1 + 0.08 * up;
     return pose;
   }
 
-  if (Math.abs(f.vx) > 64) {
-    const phase = (tick >> 2) & 3;
-    pose.bob = phase & 1;
-    pose.lean = 2;
-    pose.legs = [RUN_BACK[phase], RUN_BACK[(phase + 2) & 3]];
-    pose.front = { x: rest.x - 2 + RUN_ARMS[phase], y: rest.y - 1, size: 3 };
-    pose.back = { x: restBack.x - RUN_ARMS[phase], y: restBack.y };
-  }
+  if (Math.abs(f.vx) > 64) runPose(pose, f, c, g);
   return pose;
+}
+
+/** Wind-up, strike and follow-through for one attack. */
+function attackPose(
+  pose: Pose,
+  f: FighterState,
+  c: CharacterDef,
+  m: MoveDef,
+  g: Geometry,
+  rest: { x: number; y: number; size: number },
+  restBack: { x: number; y: number },
+): void {
+  const style = styleOf(c, f.move, m, g);
+  const thrown = style === 'throw';
+  // The fist (or foot) goes to the middle of the hitbox, so the picture is honest.
+  const target = thrown
+    ? { x: g.torsoW / 2 + 11, y: g.shoulderY }
+    : { x: toPx(m.hit.x), y: toPx(m.hit.y) };
+  const fist = thrown ? 3 : clamp(Math.round(Math.min(toPx(m.hit.w), toPx(m.hit.h)) / 3), 4, 9);
+  const frame = f.moveFrame;
+  const airborne = !f.grounded;
+  const windUp = frame < m.startup;
+  const striking = !windUp && frame < m.startup + m.active;
+  // 0 to 1 through the wind-up; 0 to 1 through the recovery.
+  const coil = easeOut((frame + 1) / m.startup);
+  const back = easeInOut((frame - m.startup - m.active + 1) / m.recovery);
+  // A small overshoot on the first strike frames: the limb snaps out.
+  const snap = striking ? Math.max(0, 1 - (frame - m.startup) / 3) : 0;
+
+  pose.bob = airborne ? 0 : 1;
+  pose.shout = striking;
+  pose.streaks = striking && f.move === MoveSlot.Special && !thrown;
+
+  // Where the striking hand starts from.
+  let wound = { x: -4, y: g.shoulderY + 1 };
+  if (style === 'uppercut') wound = { x: 0, y: g.hipY - 1 };
+  if (style === 'slam') wound = { x: -2, y: g.chinY + g.headH + 2 };
+  if (style === 'swing') wound = { x: -g.torsoW / 2 - 6, y: g.shoulderY + 3 };
+  if (style === 'throw') wound = { x: -g.torsoW / 2 - 5, y: g.chinY + 4 };
+
+  const hand = (from: { x: number; y: number }, to: { x: number; y: number }, t: number) => ({
+    x: mix(from.x, to.x, t),
+    y: mix(from.y, to.y, t),
+  });
+  // The strike direction, for the overshoot.
+  const dirX = target.x - wound.x;
+  const dirY = target.y - wound.y;
+  const dirLen = Math.hypot(dirX, dirY) || 1;
+  const over = Math.min(2, toPx(m.hit.w) / 4 || 2) * snap;
+  const struck = { x: target.x + (dirX / dirLen) * over, y: target.y + (dirY / dirLen) * over };
+
+  if (style === 'kick') {
+    // Chamber the knee, snap the foot to the hitbox, then put it down.
+    if (windUp) {
+      pose.legs[1] = { dx: mix(pose.legs[1].dx, -1, coil), lift: mix(0, g.legH * 0.45, coil) };
+      pose.tilt = mix(pose.tilt, -0.15, coil);
+      pose.turn = mix(0, -0.4, coil);
+      pose.lean = mix(pose.lean, -1, coil);
+    } else if (striking) {
+      pose.kick = struck;
+      pose.tilt = target.y > g.hipY ? -0.3 : -0.12;
+      pose.lean = -2;
+      pose.turn = 0.5;
+      pose.headTilt = -0.1;
+    } else {
+      pose.legs[1] = { dx: mix(target.x * 0.4, 2.5, back), lift: mix(g.legH * 0.4, 0, back) };
+      pose.tilt = mix(-0.15, 0.05, back);
+      pose.turn = mix(0.4, 0, back);
+    }
+    // Arms out for balance.
+    pose.front = { x: mix(rest.x, rest.x - 1, coil), y: g.shoulderY + 3, size: 3 };
+    pose.back = { x: restBack.x - 3, y: g.shoulderY + 4 };
+  } else if (style === 'spin') {
+    // Curl up and spin once through the active frames, limbs out.
+    const turning = striking ? (frame - m.startup + 1) / m.active : windUp ? 0 : 1;
+    pose.spin = easeInOut(turning) * TAU;
+    pose.tilt = 0.3;
+    pose.front = striking ? { ...target, size: fist } : { x: rest.x, y: g.shoulderY + 2, size: 3 };
+    pose.back = striking ? { x: -target.x, y: target.y } : { x: restBack.x, y: g.shoulderY };
+    pose.legs = [
+      { dx: -4, lift: 5 },
+      { dx: 4, lift: 4 },
+    ];
+  } else if (style === 'headbutt') {
+    // Head first: a big lean into the hitbox, arms swept back.
+    const reach = clamp(target.x - g.headW / 2, 2, 9);
+    if (windUp) {
+      pose.lean = mix(pose.lean, -2.5, coil);
+      pose.tilt = mix(pose.tilt, -0.2, coil);
+      pose.headTilt = -0.2 * coil;
+      pose.bob = 1 + coil;
+    } else if (striking) {
+      pose.lean = reach + snap;
+      pose.tilt = 0.45;
+      pose.headTilt = 0.35;
+      pose.bob = 2;
+    } else {
+      pose.lean = mix(reach, 1, back);
+      pose.tilt = mix(0.4, 0.05, back);
+      pose.headTilt = mix(0.3, 0, back);
+    }
+    const sweep = windUp ? coil * 0.3 : striking ? 1 : 1 - back;
+    pose.front = { x: mix(rest.x, -g.torsoW / 2 - 3, sweep), y: mix(rest.y, g.hipY + 1, sweep), size: 4 };
+    pose.back = { x: mix(restBack.x, -g.torsoW / 2 - 6, sweep), y: mix(restBack.y, g.hipY + 3, sweep) };
+    pose.legs = [
+      { dx: mix(-2.5, -6, sweep), lift: 0 },
+      { dx: mix(2.5, 4, sweep), lift: 0 },
+    ];
+  } else {
+    // Punches, uppercuts, slams, swings and throws: the arm does the work.
+    if (windUp) {
+      pose.front = { ...hand(rest, wound, coil), size: 3 };
+      pose.turn = mix(pose.turn, style === 'swing' ? -1 : -0.7, coil);
+      pose.tilt = mix(pose.tilt, style === 'uppercut' ? 0.2 : style === 'slam' ? -0.25 : -0.1, coil);
+      pose.lean = mix(pose.lean, -1.5, coil);
+      pose.bob = style === 'uppercut' ? 1 + 2 * coil : 1;
+      pose.headTilt = style === 'slam' ? -0.15 * coil : 0.05 * coil;
+    } else if (striking) {
+      pose.front = { ...struck, size: fist };
+      pose.turn = style === 'swing' ? 0.9 : 0.65;
+      pose.lean = style === 'uppercut' ? 1.5 : 3.5;
+      pose.tilt = style === 'uppercut' ? -0.12 : style === 'slam' ? 0.35 : 0.2;
+      pose.headTilt = style === 'uppercut' ? -0.2 : 0.1;
+      pose.bob = style === 'uppercut' ? -1 : 0;
+    } else {
+      pose.front = { ...hand(target, rest, back), size: mix(fist, 3, back) };
+      pose.turn = mix(0.5, 0, back);
+      pose.lean = mix(2.5, 0.7, back);
+      pose.tilt = mix(0.15, 0.05, back);
+      pose.headTilt = mix(0.05, 0, back);
+    }
+    if (style === 'swing') {
+      // Both hands on the swing.
+      pose.back = windUp
+        ? { x: pose.front.x - 2, y: pose.front.y - 1 }
+        : striking
+          ? { x: target.x - 4, y: target.y - 1 }
+          : hand({ x: target.x - 4, y: target.y }, restBack, back);
+    } else {
+      // The back arm pulls the other way for balance.
+      const pull = windUp ? coil * 0.3 : striking ? 1 : 1 - back;
+      pose.back = { x: mix(restBack.x, restBack.x - 4, pull), y: mix(restBack.y, g.shoulderY - 1, pull) };
+    }
+    // Step into a strike.
+    const step = windUp ? -coil * 0.5 : striking ? 1 : 1 - back;
+    pose.legs = [
+      { dx: -2.5 - step * 1.5, lift: 0 },
+      { dx: 2.5 + step * 2, lift: 0 },
+    ];
+  }
+
+  if (airborne && style !== 'spin') {
+    pose.legs[0] = { dx: -3, lift: 5 };
+    if (style !== 'kick') pose.legs[1] = { dx: 1.5, lift: 3.5 };
+  }
 }
 
 // ---------------------------------------------------------------- drawing
@@ -444,7 +704,7 @@ function joint(ax: number, ay: number, bx: number, by: number, length: number, b
   const d = Math.hypot(dx, dy);
   const mid = [(ax + bx) / 2, (ay + by) / 2];
   // Stretched all the way (or further: these limbs are rubbery): no bend.
-  if (d >= length || d < 0.01) return [Math.round(mid[0]), Math.round(mid[1])];
+  if (d >= length || d < 0.01) return [mid[0], mid[1]];
   const off = Math.sqrt((length / 2) ** 2 - (d / 2) ** 2);
   let px = -dy / d;
   let py = dx / d;
@@ -453,7 +713,7 @@ function joint(ax: number, ay: number, bx: number, by: number, length: number, b
     px = -px;
     py = -py;
   }
-  return [Math.round(mid[0] + px * off), Math.round(mid[1] + py * off)];
+  return [mid[0] + px * off, mid[1] + py * off];
 }
 
 function drawLeg(
@@ -867,10 +1127,19 @@ export interface Skeleton {
 /** Work out the skeleton for a pose, using the same joints the kit drawing uses. */
 export function skeletonOf(c: CharacterDef, pose: Pose): Skeleton {
   const g = geometryOf(c);
-  const shift = pose.lean >> 1;
+  const shift = pose.lean / 2;
   const shoulderY = g.shoulderY - pose.bob;
+  const hipY = g.hipY - pose.bob;
+  // The upper body tips forward around the hips.
+  const cos = Math.cos(pose.tilt);
+  const sin = Math.sin(pose.tilt);
+  const tip = (x: number, y: number): Point => {
+    const dx = x - shift;
+    const dy = y - hipY;
+    return [shift + dx * cos + dy * sin, hipY - dx * sin + dy * cos];
+  };
   const arm = (shoulderX: number, hand: Point): { shoulder: Point; elbow: Point; hand: Point } => {
-    const shoulder: Point = [shoulderX, shoulderY];
+    const shoulder = tip(shoulderX, shoulderY);
     const e = joint(shoulder[0], shoulder[1], hand[0], hand[1], g.armLen, -1);
     return { shoulder, elbow: [e[0], e[1]], hand };
   };
@@ -889,13 +1158,34 @@ export function skeletonOf(c: CharacterDef, pose: Pose): Skeleton {
     torsoH: g.torsoH,
     armLen: g.armLen,
     legLen: g.legH,
-    hips: [shift, g.hipY - pose.bob],
-    chest: [shift + (pose.lean - shift), g.chinY - pose.bob],
-    neck: [pose.lean, g.chinY - pose.bob],
-    backArm: arm(-g.torsoW / 2 + 2 + shift, [pose.back.x, pose.back.y - pose.bob]),
-    frontArm: arm(g.torsoW / 2 - 2 + shift, [pose.front.x, pose.front.y]),
+    hips: [shift, hipY],
+    chest: tip(pose.lean, g.chinY - pose.bob),
+    neck: tip(pose.lean, g.chinY - pose.bob),
+    // A twist brings one shoulder forward and the other back.
+    backArm: arm(-g.torsoW / 2 + 2 + shift - pose.turn * 1.5, [pose.back.x, pose.back.y - pose.bob]),
+    frontArm: arm(g.torsoW / 2 - 2 + shift + pose.turn * 2.5, [pose.front.x, pose.front.y]),
     backLeg: leg(backHipX, [backHipX + pose.legs[0].dx, pose.legs[0].lift]),
     frontLeg: leg(frontHipX, frontFoot),
+  };
+}
+
+/**
+ * The kit is drawn on whole pixels, so round the pose to them. A tipped
+ * upper body becomes a lean, since square pixels cannot rotate.
+ */
+function snapPose(pose: Pose, g: Geometry): Pose {
+  const r = Math.round;
+  return {
+    ...pose,
+    bob: r(pose.bob),
+    lean: r(pose.lean + pose.tilt * g.torsoH * 0.7),
+    legs: [
+      { dx: r(pose.legs[0].dx), lift: r(pose.legs[0].lift) },
+      { dx: r(pose.legs[1].dx), lift: r(pose.legs[1].lift) },
+    ],
+    front: { x: r(pose.front.x), y: r(pose.front.y), size: r(pose.front.size) },
+    back: { x: r(pose.back.x), y: r(pose.back.y) },
+    kick: pose.kick ? { x: r(pose.kick.x), y: r(pose.kick.y) } : null,
   };
 }
 
@@ -915,6 +1205,7 @@ export function drawSprite(
   flash: boolean,
 ): void {
   const g = geometryOf(c);
+  pose = snapPose(pose, g);
   const pal = paletteOf(c);
   const p = new Painter(ctx, feetX, feetY, facing, flash);
   const seed = c.lookSeed;

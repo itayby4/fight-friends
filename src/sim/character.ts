@@ -56,8 +56,17 @@ export const TRIPLE_JUMP_AT = 24;
 export const MOVE_NAMES = ['neutral', 'side', 'up', 'air'] as const;
 export type MoveName = (typeof MOVE_NAMES)[number];
 
+/**
+ * How an attack looks. This is only a picture: it never changes what the
+ * move does. Without one, the game picks a style from the hitbox.
+ */
+export const ATTACK_STYLES = ['punch', 'uppercut', 'kick', 'swing', 'headbutt', 'spin', 'slam'] as const;
+export type AttackStyle = (typeof ATTACK_STYLES)[number];
+
 /** A move exactly as the author wrote it, after range checks. */
 export interface MoveSpec {
+  /** Optional: how the attack looks. */
+  style?: AttackStyle;
   /** Percent. */
   damage: number;
   /** Tenths of a pixel per tick at 0% damage. */
@@ -230,7 +239,15 @@ function readMoveSpec(o: Obj, where: string, melee: boolean): MoveSpec {
       h: int(box, 'h', 4, 80, `${where}.hitbox`),
     };
   }
+  let style: AttackStyle | undefined;
+  if (o.style !== undefined) {
+    if (typeof o.style !== 'string' || !(ATTACK_STYLES as readonly string[]).includes(o.style)) {
+      throw new CharacterError(`${where}.style must be one of: ${ATTACK_STYLES.join(', ')}`);
+    }
+    style = o.style as AttackStyle;
+  }
   return {
+    ...(style ? { style } : {}),
     damage: int(o, 'damage', 1, 30, where),
     knockback: int(o, 'knockback', 0, 80, where),
     growth: int(o, 'growth', 0, 150, where),

@@ -92,6 +92,24 @@ export function addEffects(events: readonly SimEvent[], colors: readonly string[
   }
 }
 
+/** A puff of dust kicked up behind running feet. Position in units, `dir` is -1 or 1. */
+export function addDust(ux: number, uy: number, dir: number): void {
+  const x = toPx(ux);
+  const y = toPx(uy);
+  for (let i = 0; i < 5; i++) {
+    particles.push({
+      x: x + dir * rand(2, 6),
+      y: y - rand(0, 2),
+      vx: dir * rand(0.4, 1.4),
+      vy: -rand(0.2, 0.8),
+      life: Math.round(rand(8, 16)),
+      size: Math.random() < 0.4 ? 3 : 2,
+      color: Math.random() < 0.5 ? '#b9a7d6' : '#d5dde5',
+      gravity: 0.02,
+    });
+  }
+}
+
 /** Move the effects forward by one tick. */
 export function updateEffects(): void {
   for (const p of particles) {

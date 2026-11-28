@@ -88,6 +88,8 @@ export interface SimEvent {
     | 'end';
   /** The player it happened to (the victim for a hit). */
   player: number;
+  /** For a hit or a block: the player who attacked. */
+  attacker?: number;
   /** Where, in units. */
   x: number;
   y: number;

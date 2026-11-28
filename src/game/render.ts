@@ -2,7 +2,7 @@
 // never changes it.
 
 import type { CharacterDef, StatName } from '../sim/character';
-import { toPx } from '../sim/fixed';
+import { FP, toPx } from '../sim/fixed';
 import {
   activeGrabBox,
   activeHitbox,
@@ -14,9 +14,11 @@ import {
   type MatchConfig,
 } from '../sim/sim';
 import { Action, Winner, type FighterState, type Rect, type SimState } from '../sim/types';
+import { animate, drawSmear } from './animator';
+import { visibleCombos } from './combocounter';
 import { drawEffects, shakeOffset } from './effects';
 import { drawFighterArt } from './puppet';
-import { idlePose, poseOf } from './sprites';
+import { idlePose } from './sprites';
 import type { StageInfo } from './stages';
 import { isTouch } from './touch';
 
@@ -141,7 +143,15 @@ function drawShield(ctx: Ctx, f: FighterState, c: CharacterDef): void {
   ctx.restore();
 }
 
-function drawFighter(ctx: Ctx, f: FighterState, c: CharacterDef, tick: number): void {
+function drawFighter(
+  ctx: Ctx,
+  s: SimState,
+  index: number,
+  c: CharacterDef,
+  clock: number,
+): void {
+  const f = s.fighters[index];
+  const tick = s.tick;
   if (f.action === Action.Dead) return;
 
   // The swing: a see-through box exactly where the attack can hit.
@@ -165,15 +175,29 @@ function drawFighter(ctx: Ctx, f: FighterState, c: CharacterDef, tick: number): 
   if (f.invuln > 0 && (tick >> 2) % 2 === 0) ctx.globalAlpha = 0.4;
   if (isDodgeSafe(f)) ctx.globalAlpha = 0.45;
   const flash = f.action === Action.Hitstun && (tick >> 1) % 2 === 0;
-  drawFighterArt(ctx, c, poseOf(f, c, tick), toPx(f.x), toPx(f.y), f.facing, flash);
+  const pose = animate(index, f, c, s, clock);
+  const x = f.x / FP;
+  const y = f.y / FP;
+  drawFighterArt(ctx, c, pose, x, y, f.facing, flash);
   ctx.restore();
+  drawSmear(ctx, index, x, y, f.facing);
 
   if (f.action === Action.Shield) drawShield(ctx, f, c);
+}
 
-  // Count the hits of a combo over the fighter taking it.
-  if (f.combo >= 2 && f.action === Action.Hitstun) {
-    const top = toPx(f.y) - toPx(c.bodyH) - 16;
-    label(ctx, `${f.combo} HITS`, toPx(f.x), top, 10, '#ffd43b');
+/** The combo counters, beside the attacker's panel. */
+function drawCombos(ctx: Ctx, cfg: MatchConfig, centers: readonly number[]): void {
+  for (const combo of visibleCombos()) {
+    const cx = centers[combo.attacker];
+    if (cx === undefined) continue;
+    ctx.save();
+    ctx.globalAlpha = combo.fade;
+    const color = cfg.chars[combo.attacker].colors.trim;
+    const size = Math.round(16 + Math.min(10, combo.hits * 1.5) + combo.pop * 6);
+    label(ctx, `${combo.hits} HITS`, cx, 290 - combo.pop * 3, size, combo.hits >= 5 ? '#ffd43b' : '#ffffff');
+    label(ctx, `${Math.floor(combo.damage / 10)}% COMBO`, cx, 306, 9, color);
+    if (combo.word) label(ctx, combo.word, cx, 270 - combo.pop * 4, 12, color);
+    ctx.restore();
   }
 }
 
@@ -223,8 +247,11 @@ function damageColor(tenths: number): string {
   return '#ffffff';
 }
 
+/** Where each player's panel sits along the bottom of the screen. */
+const HUD_CENTERS = [200, 440];
+
 function drawHud(ctx: Ctx, s: SimState, cfg: MatchConfig, net: NetView | null): void {
-  const centers = [200, 440];
+  const centers = HUD_CENTERS;
   for (let i = 0; i < s.fighters.length; i++) {
     const f = s.fighters[i];
     const c = cfg.chars[i];
@@ -270,22 +297,24 @@ export function drawMatch(
   paused = false,
   replay = false,
   canReplay = false,
+  clock = s.tick,
 ): void {
   const [sx, sy] = shakeOffset();
   ctx.save();
   ctx.translate(sx, sy);
   drawBackground(ctx, stage);
   drawStage(ctx, stage);
-  for (let i = 0; i < s.fighters.length; i++) drawFighter(ctx, s.fighters[i], cfg.chars[i], s.tick);
+  for (let i = 0; i < s.fighters.length; i++) drawFighter(ctx, s, i, cfg.chars[i], clock);
   drawProjectiles(ctx, s, cfg);
   drawEffects(ctx);
   if (debug) drawDebug(ctx, s, cfg);
   ctx.restore();
   drawHud(ctx, s, cfg, net);
+  drawCombos(ctx, cfg, HUD_CENTERS);
   // The clock, counting down. It turns red for the last ten seconds.
   const left = Math.max(0, Math.ceil((MATCH_TICKS - s.tick) / 60));
-  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  label(ctx, clock, SCREEN_W / 2, 334, 14, left <= 10 ? '#ff6b6b' : '#ffffff');
+  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  label(ctx, time, SCREEN_W / 2, 334, 14, left <= 10 ? '#ff6b6b' : '#ffffff');
   if (net?.desynced) label(ctx, 'OUT OF SYNC: PLEASE RESTART THE MATCH', SCREEN_W / 2, 20, 11, '#ff6b6b');
   else if (net?.stalled) label(ctx, 'WAITING FOR YOUR FRIEND...', SCREEN_W / 2, 20, 11, '#ffffff');
 

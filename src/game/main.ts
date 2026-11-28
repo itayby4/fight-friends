@@ -8,6 +8,8 @@ import { Winner, type SimEvent, type SimState } from '../sim/types';
 import { playEvents, playMenuMove, playMenuStart, toggleMute, unlockAudio } from './audio';
 import { initControls, isTyping, readInput, setInputBlocker } from './controls';
 import { closeCreator, initCreator, isCreatorOpen, openCreator } from './creator';
+import { resetAnimation } from './animator';
+import { clearCombos, trackCombos } from './combocounter';
 import { addEffects, clearEffects, updateEffects } from './effects';
 import {
   closeOnline,
@@ -70,6 +72,8 @@ const CPU_LEVELS = [
 // On a phone there is no room for a second player, so start against the computer.
 let cpuLevel = isTouch ? 2 : 0;
 let cpu: ((s: SimState) => number) | null = null;
+/** While developing: a computer for player 1 too, to watch two bots fight. */
+let demoCpu: ((s: SimState) => number) | null = null;
 
 function makeConfig(): MatchConfig {
   return { stage: stages[stagePick].def, chars: [roster[picks[0]], roster[picks[1]]] };
@@ -94,9 +98,17 @@ function startMatch(): void {
   replayAt = -1;
   const level = CPU_LEVELS[cpuLevel];
   cpu = cpuLevel > 0 ? makeSmartBot(1, cfg, makeRng(Date.now()), level.mistakes) : null;
+  demoCpu = null;
   notice = '';
-  clearEffects();
+  clearScene();
   playMenuStart();
+}
+
+/** Forget the effects, counters and animation memory of the last match. */
+function clearScene(): void {
+  clearEffects();
+  clearCombos();
+  resetAnimation();
 }
 
 function backToTitle(): void {
@@ -104,7 +116,7 @@ function backToTitle(): void {
   if (online) closeOnline();
   online = null;
   state = null;
-  clearEffects();
+  clearScene();
 }
 
 /** Scale the canvas by a whole number so pixels stay sharp. */
@@ -132,14 +144,14 @@ initOnline(
     stage = stages[match.stageIndex];
     state = match.session.state;
     notice = '';
-    clearEffects();
+    clearScene();
     playMenuStart();
   },
   (reason) => {
     online = null;
     state = null;
     notice = reason;
-    clearEffects();
+    clearScene();
   },
 );
 setInputBlocker(() => isCreatorOpen() || isOnlineOpen());
@@ -187,7 +199,7 @@ window.addEventListener('keydown', (e) => {
     // Watch the match again from the start.
     state = createState(cfg);
     replayAt = 0;
-    clearEffects();
+    clearScene();
   } else if (e.code === 'Enter' && state.winner !== Winner.None) {
     if (online) rematch();
     else startMatch();
@@ -217,14 +229,16 @@ function tick(): void {
       inputs = recording[replayAt] ?? [0, 0];
       replayAt++;
     } else {
-      inputs = [readInput(0), cpu ? cpu(state) : readInput(1)];
+      inputs = [demoCpu ? demoCpu(state) : readInput(0), cpu ? cpu(state) : readInput(1)];
       recording.push(inputs);
     }
     step(state, inputs, cfg, events);
   }
   if (state) {
-    addEffects(events, [cfg.chars[0].colors.trim, cfg.chars[1].colors.trim]);
-    playEvents(events);
+    addEffects(events, cfg.chars.map((c) => c.colors.trim));
+    const now = state;
+    playEvents(events, (player) => now.fighters[player]?.combo ?? 1);
+    trackCombos(events, state);
   }
   updateEffects();
 }
@@ -238,7 +252,7 @@ function draw(): void {
           desynced: online.session.desynced,
         }
       : null;
-    drawMatch(ctx, state, cfg, stage, debug, net, paused, replayAt >= 0, !online);
+    drawMatch(ctx, state, cfg, stage, debug, net, paused, replayAt >= 0, !online, frame);
   } else if (helpOpen) {
     drawHelp(ctx, stages[stagePick]);
   } else {
@@ -276,6 +290,23 @@ if (import.meta.env.DEV) {
       },
       get online() {
         return online;
+      },
+      /** Show fighter animation frame by frame (see animlab.ts). */
+      async lab(pick = 0, only: string[] = [], columns = 10) {
+        const lab = await import('./animlab');
+        lab.showLab(roster[pick], only, columns);
+      },
+      async hideLab() {
+        (await import('./animlab')).hideLab();
+      },
+      /** Start a match between two computer players (picks are roster positions). */
+      demo(p1 = 0, p2 = 1, stageIndex = 0) {
+        picks[0] = p1;
+        picks[1] = p2;
+        stagePick = stageIndex;
+        cpuLevel = 3;
+        startMatch();
+        demoCpu = makeSmartBot(0, cfg, makeRng(7), 12);
       },
       /** Run some ticks right now, then redraw. */
       advance(ticks: number) {
