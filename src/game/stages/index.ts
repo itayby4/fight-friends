@@ -15,6 +15,15 @@ export interface StageInfo {
   plate: string;
   plateLight: string;
   rivet: string;
+  /** Address of a 640x360 background picture, if the stage has one. */
+  art?: string;
+}
+
+// Background pictures, one per stage, named after the stage file name.
+// A stage without one is drawn from the colours alone.
+const ART = import.meta.glob<string>('./art/*.png', { eager: true, query: '?url', import: 'default' });
+function artFor(name: string): string | undefined {
+  return ART[`./art/${name}.png`];
 }
 
 /** A long flat roof. Nothing to fall through, so fights stay on the ground. */
@@ -64,6 +73,7 @@ export const stages: StageInfo[] = [
     plate: '#d9621f',
     plateLight: '#ffb347',
     rivet: '#7a2e0e',
+    art: artFor('junkyard'),
   },
   {
     def: rooftop,
@@ -75,6 +85,7 @@ export const stages: StageInfo[] = [
     plate: '#8d99ae',
     plateLight: '#d5dde5',
     rivet: '#2b3340',
+    art: artFor('rooftop'),
   },
   {
     def: towers,
@@ -86,5 +97,6 @@ export const stages: StageInfo[] = [
     plate: '#6fbf73',
     plateLight: '#b9f0b0',
     rivet: '#24402c',
+    art: artFor('towers'),
   },
 ];

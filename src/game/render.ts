@@ -66,9 +66,31 @@ const HEAPS: number[][] = [
   [560, 80, 90],
 ];
 
+/** Loaded background pictures by address. */
+const pictures = new Map<string, HTMLImageElement>();
+
+function pictureOf(url: string): HTMLImageElement | null {
+  let img = pictures.get(url);
+  if (!img) {
+    img = new Image();
+    img.src = url;
+    pictures.set(url, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
 function drawBackground(ctx: Ctx, stage: StageInfo): void {
   ctx.fillStyle = stage.sky;
   ctx.fillRect(-16, -16, SCREEN_W + 32, SCREEN_H + 32);
+  const art = stage.art ? pictureOf(stage.art) : null;
+  if (art) {
+    // A little bigger than the screen, so screen shake never shows an edge.
+    ctx.drawImage(art, -8, -5, SCREEN_W + 16, SCREEN_H + 10);
+    // Darken it a touch, so the fighters stand out in front.
+    ctx.fillStyle = 'rgba(10,6,20,0.22)';
+    ctx.fillRect(-16, -16, SCREEN_W + 32, SCREEN_H + 32);
+    return;
+  }
   // A square moon.
   ctx.fillStyle = '#ffe8a3';
   ctx.fillRect(500, 40, 34, 34);
@@ -85,27 +107,78 @@ function drawBackground(ctx: Ctx, stage: StageInfo): void {
   }
 }
 
+/** A repeatable number from a position, for scattering small details. */
+function speck(x: number, y: number): number {
+  let h = Math.imul(x * 374761393 + y * 668265263, 1274126177);
+  h ^= h >>> 13;
+  return (h >>> 0) % 1000;
+}
+
 function drawStage(ctx: Ctx, stage: StageInfo): void {
   for (const s of stage.def.solids) {
     const x = toPx(s.left);
     const y = toPx(s.top);
     const w = toPx(s.right) - x;
-    const h = toPx(s.bottom) - y;
+    const h = Math.min(toPx(s.bottom), SCREEN_H + 8) - y;
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
     ctx.fillStyle = stage.ground;
     ctx.fillRect(x, y, w, h);
-    // Top plate with rivets.
+    // Darker bands lower down, so the block has weight.
+    ctx.fillStyle = "rgba(10,6,20,0.18)";
+    for (let band = 1; band <= 3; band++) ctx.fillRect(x, y + 8 + band * 12, w, h);
+    // Welded panels with seams, bolts and rust spots.
+    for (let px = x; px < x + w; px += 40) {
+      ctx.fillStyle = stage.groundDetail;
+      ctx.fillRect(px, y + 6, 1, h);
+      ctx.fillStyle = stage.rivet;
+      for (let by = y + 14; by < y + h - 4; by += 22) {
+        ctx.fillRect(px + 3, by, 2, 2);
+        ctx.fillRect(px + 35, by, 2, 2);
+      }
+    }
+    for (let py = y + 12; py < y + h - 6; py += 9) {
+      for (let px = x + 4; px < x + w - 8; px += 11) {
+        const r = speck(px, py);
+        if (r < 70) {
+          ctx.fillStyle = stage.groundDetail;
+          ctx.fillRect(px, py, 3 + (r % 5), 2 + (r % 3));
+        } else if (r < 85) {
+          ctx.fillStyle = stage.plate;
+          ctx.fillRect(px, py, 2, 1);
+        }
+      }
+    }
+    // A patch of mismatched sheet metal here and there.
+    for (let px = x + 18; px < x + w - 30; px += 96) {
+      const r = speck(px, y);
+      const py = y + 16 + (r % 18);
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(px - 1, py - 1, 24, 14);
+      ctx.fillStyle = r % 2 ? stage.plate : stage.groundDetail;
+      ctx.fillRect(px, py, 22, 12);
+      ctx.fillStyle = stage.plateLight;
+      ctx.fillRect(px, py, 22, 1);
+      ctx.fillStyle = stage.rivet;
+      ctx.fillRect(px + 1, py + 2, 1, 1);
+      ctx.fillRect(px + 20, py + 2, 1, 1);
+      ctx.fillRect(px + 1, py + 10, 1, 1);
+      ctx.fillRect(px + 20, py + 10, 1, 1);
+    }
+    // Top plate with rivets, and hazard stripes along its lower edge.
     ctx.fillStyle = stage.plate;
     ctx.fillRect(x, y, w, 6);
     ctx.fillStyle = stage.plateLight;
     ctx.fillRect(x, y, w, 1);
     ctx.fillStyle = stage.rivet;
     for (let rx = x + 6; rx < x + w - 2; rx += 16) ctx.fillRect(rx, y + 3, 2, 2);
-    // Patches on the side.
-    ctx.fillStyle = stage.groundDetail;
-    for (let py = y + 14; py < y + h - 14; py += 26) {
-      for (let px = x + 10; px < x + w - 24; px += 44) ctx.fillRect(px, py, 20, 12);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(x, y + 6, w, 1);
+    for (let rx = x; rx < x + w; rx += 8) {
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(rx, y + 7, 4, 2);
+      ctx.fillStyle = "#ffd43b";
+      ctx.fillRect(rx + 4, y + 7, 4, 2);
     }
   }
   for (const p of stage.def.platforms) {
@@ -113,14 +186,57 @@ function drawStage(ctx: Ctx, stage: StageInfo): void {
     const y = toPx(p.y);
     const w = toPx(p.x2) - x;
     ctx.fillStyle = OUTLINE;
-    ctx.fillRect(x - 1, y - 1, w + 2, 7);
-    ctx.fillStyle = '#9aa5b1';
-    ctx.fillRect(x, y, w, 5);
-    ctx.fillStyle = '#d5dde5';
+    ctx.fillRect(x - 1, y - 1, w + 2, 8);
+    ctx.fillStyle = "#9aa5b1";
+    ctx.fillRect(x, y, w, 6);
+    ctx.fillStyle = "#d5dde5";
     ctx.fillRect(x, y, w, 1);
-    ctx.fillStyle = '#5c6670';
+    ctx.fillStyle = "#5c6670";
+    ctx.fillRect(x, y + 5, w, 1);
     for (let rx = x + 4; rx < x + w - 2; rx += 12) ctx.fillRect(rx, y + 2, 2, 2);
+    // Little brackets underneath, and a loose wire.
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(x + 6, y + 7, 3, 3);
+    ctx.fillRect(x + w - 9, y + 7, 3, 3);
+    ctx.fillStyle = stage.plate;
+    ctx.fillRect(x + w / 2 - 1, y + 7, 1, 4);
+    ctx.fillRect(x + w / 2, y + 11, 1, 2);
   }
+}
+
+/** Where the ground is under a point, in pixels, or null if nothing is below. */
+function groundBelow(stage: StageInfo, x: number, y: number): number | null {
+  let best: number | null = null;
+  for (const s of stage.def.solids) {
+    const top = toPx(s.top);
+    if (x >= toPx(s.left) && x <= toPx(s.right) && top >= y - 1 && (best === null || top < best)) best = top;
+  }
+  for (const p of stage.def.platforms) {
+    const top = toPx(p.y);
+    if (x >= toPx(p.x1) && x <= toPx(p.x2) && top >= y - 1 && (best === null || top < best)) best = top;
+  }
+  return best;
+}
+
+/** A soft shadow on the ground under each fighter, smaller the higher they are. */
+function drawShadows(ctx: Ctx, s: SimState, cfg: MatchConfig, stage: StageInfo): void {
+  ctx.save();
+  ctx.fillStyle = OUTLINE;
+  for (let i = 0; i < s.fighters.length; i++) {
+    const f = s.fighters[i];
+    if (f.action === Action.Dead) continue;
+    const x = f.x / FP;
+    const ground = groundBelow(stage, x, f.y / FP);
+    if (ground === null) continue;
+    const height = ground - f.y / FP;
+    const size = Math.max(0.3, 1 - height / 120);
+    const half = (toPx(cfg.chars[i].bodyW) / 2 + 3) * size;
+    ctx.globalAlpha = 0.45 * size;
+    ctx.beginPath();
+    ctx.ellipse(x, ground + 0.5, half, 2.2 * size, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** A see-through bubble that shrinks as the shield wears down. */
@@ -304,6 +420,7 @@ export function drawMatch(
   ctx.translate(sx, sy);
   drawBackground(ctx, stage);
   drawStage(ctx, stage);
+  drawShadows(ctx, s, cfg, stage);
   for (let i = 0; i < s.fighters.length; i++) drawFighter(ctx, s, i, cfg.chars[i], clock);
   drawProjectiles(ctx, s, cfg);
   drawEffects(ctx);

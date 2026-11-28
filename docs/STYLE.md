@@ -105,3 +105,34 @@ only looks: the body's size and every hitbox still come from the numbers in
 
 The rules above (64x64 frames, animation list) are for frame-by-frame
 sprite sheets, which the game cannot load yet.
+
+## Stage backgrounds
+
+A stage may have a background picture: `src/game/stages/art/<stage>.png`,
+640 x 360 pixels. The ground and platforms are still drawn by the game on
+top of it, because they must match the real collision boxes, so the
+picture is only scenery. Without a picture, the stage is drawn from its
+colours alone.
+
+The three stages were made with an image generator (GPT Image 2.6) from
+this prompt, then shrunk to 640 x 360. Change the second paragraph for a
+new stage:
+
+```
+A background for a 2D retro fighting game stage, in a "junky, funky,
+detailed pixel art" style. Side view, wide landscape.
+
+<THE PLACE: what is far away on the left and right, what is in the sky,
+the time of day, two or three funny junk details, and the main colours
+with hex codes>.
+
+The middle and lower half of the picture are calm and darker, with only
+far-away silhouettes, so fighters drawn in front stay easy to see. True
+low-resolution pixel art on a small grid, scaled up with sharp square
+pixels, limited palette, dark outlines, no anti-aliasing, no blur, no
+gradients. No characters, no people, no text, no letters, no UI, no ground
+platform in the front centre.
+```
+
+Ask for a 16:9 picture. The game darkens it a little so the fighters stand
+out.
