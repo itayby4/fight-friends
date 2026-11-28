@@ -1,0 +1,127 @@
+// Sound effects made in the browser, with no sound files. Every sound is a
+// short beep, buzz or burst of noise, which suits the junky look.
+
+import type { SimEvent } from '../sim/types';
+
+let audio: AudioContext | null = null;
+let master: GainNode | null = null;
+let noise: AudioBuffer | null = null;
+let muted = false;
+
+/** Browsers only allow sound after a key press or click, so call this then. */
+export function unlockAudio(): void {
+  if (audio) {
+    if (audio.state === 'suspended') void audio.resume();
+    return;
+  }
+  const Ctor = window.AudioContext;
+  if (!Ctor) return;
+  audio = new Ctor();
+  master = audio.createGain();
+  master.gain.value = 0.25;
+  master.connect(audio.destination);
+  // One second of static, reused for every crunchy sound.
+  noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+}
+
+export function toggleMute(): boolean {
+  muted = !muted;
+  if (master) master.gain.value = muted ? 0 : 0.25;
+  return muted;
+}
+
+/** A tone that slides from one pitch to another. */
+function tone(
+  type: OscillatorType,
+  from: number,
+  to: number,
+  seconds: number,
+  volume: number,
+  delay = 0,
+): void {
+  if (!audio || !master) return;
+  const start = audio.currentTime + delay;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + seconds);
+  gain.gain.setValueAtTime(volume, start);
+  gain.gain.exponentialRampToValueAtTime(0.001, start + seconds);
+  osc.connect(gain).connect(master);
+  osc.start(start);
+  osc.stop(start + seconds + 0.02);
+}
+
+/** A burst of static, filtered so it sounds like a thud or a hiss. */
+function crunch(seconds: number, volume: number, filter: BiquadFilterType, freq: number): void {
+  if (!audio || !master || !noise) return;
+  const start = audio.currentTime;
+  const src = audio.createBufferSource();
+  const band = audio.createBiquadFilter();
+  const gain = audio.createGain();
+  src.buffer = noise;
+  band.type = filter;
+  band.frequency.value = freq;
+  gain.gain.setValueAtTime(volume, start);
+  gain.gain.exponentialRampToValueAtTime(0.001, start + seconds);
+  src.connect(band).connect(gain).connect(master);
+  src.start(start, Math.random() * 0.5, seconds + 0.02);
+}
+
+export function playMenuMove(): void {
+  tone('square', 520, 620, 0.05, 0.3);
+}
+
+export function playMenuStart(): void {
+  tone('square', 440, 440, 0.07, 0.35);
+  tone('square', 660, 660, 0.07, 0.35, 0.08);
+  tone('square', 880, 880, 0.14, 0.35, 0.16);
+}
+
+/** Play the sounds for this tick's events. */
+export function playEvents(events: readonly SimEvent[]): void {
+  if (!audio) return;
+  for (const e of events) {
+    switch (e.type) {
+      case 'hit': {
+        const big = Math.min(1, e.power / 150);
+        crunch(0.08 + big * 0.12, 0.6 + big * 0.4, 'lowpass', 1800 - big * 900);
+        tone('square', 220 - big * 100, 60, 0.1 + big * 0.1, 0.5);
+        break;
+      }
+      case 'block':
+        tone('square', 900, 620, 0.07, 0.3);
+        crunch(0.04, 0.25, 'highpass', 3000);
+        break;
+      case 'shieldbreak':
+        crunch(0.5, 0.9, 'highpass', 1500);
+        tone('sawtooth', 1200, 100, 0.45, 0.4);
+        break;
+      case 'ko':
+        crunch(0.6, 1, 'lowpass', 900);
+        tone('sawtooth', 500, 40, 0.6, 0.6);
+        break;
+      case 'jump':
+        tone('square', 300, 620, 0.09, 0.2);
+        break;
+      case 'land':
+        crunch(0.06, 0.3, 'lowpass', 500);
+        break;
+      case 'swing':
+        crunch(0.07, 0.12, 'bandpass', 2200);
+        break;
+      case 'shoot':
+        tone('square', 900, 300, 0.12, 0.25);
+        break;
+      case 'dodge':
+        crunch(0.12, 0.15, 'bandpass', 1200);
+        break;
+      case 'end':
+        [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.16, 0.35, 0.5 + i * 0.13));
+        break;
+    }
+  }
+}

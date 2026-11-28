@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "name": "Sir Slugalot",
+  "author": "Tal",
+  "colors": { "body": "#3b5bff", "trim": "#ff4fd8" },
+  "look": { "skin": "pink", "hair": "none", "hairColor": "white", "face": "plain", "headwear": "bucket", "outfit": "armor" },
+  "stats": { "speed": 8, "power": 20, "weight": 34, "jump": 14, "reach": 20, "size": 4 },
+  "moves": {
+    "neutral": {
+      "damage": 4, "knockback": 16, "growth": 10, "angle": [90, 40],
+      "hitbox": { "x": 22, "y": 22, "w": 26, "h": 14 },
+      "startup": 3, "active": 3, "recovery": 8
+    },
+    "side": {
+      "damage": 12, "knockback": 33, "growth": 60, "angle": [85, 50],
+      "hitbox": { "x": 28, "y": 24, "w": 34, "h": 16 },
+      "startup": 11, "active": 4, "recovery": 19
+    },
+    "up": {
+      "damage": 8, "knockback": 30, "growth": 46, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 56, "w": 28, "h": 22 },
+      "startup": 6, "active": 4, "recovery": 13
+    },
+    "air": {
+      "damage": 7, "knockback": 24, "growth": 36, "angle": [70, 70],
+      "hitbox": { "x": 10, "y": 20, "w": 30, "h": 28 },
+      "startup": 5, "active": 6, "recovery": 8
+    }
+  },
+  "special": {
+    "template": "leap",
+    "damage": 4, "knockback": 24, "growth": 20, "angle": [20, 100],
+    "hitbox": { "x": 4, "y": 48, "w": 24, "h": 24 },
+    "startup": 8, "active": 13, "recovery": 30,
+    "speed": 80
+  }
+}

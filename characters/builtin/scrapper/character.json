@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "name": "Scrapper",
+  "author": "Fight Friends",
+  "colors": { "body": "#e8590c", "trim": "#ffd43b" },
+  "look": { "skin": "tan", "hair": "none", "hairColor": "brown", "face": "beard", "headwear": "bandana", "outfit": "overalls" },
+  "stats": { "speed": 10, "power": 28, "weight": 28, "jump": 12, "reach": 16, "size": 6 },
+  "moves": {
+    "neutral": {
+      "damage": 5, "knockback": 20, "growth": 15, "angle": [90, 40],
+      "hitbox": { "x": 22, "y": 26, "w": 24, "h": 18 },
+      "startup": 4, "active": 3, "recovery": 9
+    },
+    "side": {
+      "damage": 12, "knockback": 34, "growth": 62, "angle": [85, 50],
+      "hitbox": { "x": 26, "y": 24, "w": 30, "h": 20 },
+      "startup": 8, "active": 4, "recovery": 16
+    },
+    "up": {
+      "damage": 9, "knockback": 30, "growth": 50, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 52, "w": 30, "h": 22 },
+      "startup": 7, "active": 4, "recovery": 14
+    },
+    "air": {
+      "damage": 8, "knockback": 26, "growth": 40, "angle": [70, 70],
+      "hitbox": { "x": 16, "y": 20, "w": 30, "h": 30 },
+      "startup": 5, "active": 5, "recovery": 8
+    }
+  },
+  "special": {
+    "template": "dash",
+    "damage": 10, "knockback": 30, "growth": 48, "angle": [80, 60],
+    "hitbox": { "x": 12, "y": 24, "w": 28, "h": 36 },
+    "startup": 10, "active": 14, "recovery": 18,
+    "speed": 50
+  }
+}

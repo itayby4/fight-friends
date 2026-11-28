@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "name": "Springo",
+  "author": "Fight Friends",
+  "colors": { "body": "#9c36b5", "trim": "#c0eb75" },
+  "look": { "skin": "green", "hair": "afro", "hairColor": "purple", "face": "shades", "headwear": "none", "outfit": "jacket" },
+  "stats": { "speed": 16, "power": 16, "weight": 16, "jump": 24, "reach": 14, "size": 14 },
+  "moves": {
+    "neutral": {
+      "damage": 4, "knockback": 16, "growth": 10, "angle": [90, 40],
+      "hitbox": { "x": 18, "y": 22, "w": 20, "h": 16 },
+      "startup": 3, "active": 3, "recovery": 8
+    },
+    "side": {
+      "damage": 10, "knockback": 30, "growth": 55, "angle": [85, 50],
+      "hitbox": { "x": 22, "y": 22, "w": 26, "h": 18 },
+      "startup": 9, "active": 3, "recovery": 17
+    },
+    "up": {
+      "damage": 7, "knockback": 28, "growth": 42, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 46, "w": 26, "h": 20 },
+      "startup": 6, "active": 4, "recovery": 12
+    },
+    "air": {
+      "damage": 6, "knockback": 22, "growth": 34, "angle": [70, 70],
+      "hitbox": { "x": 14, "y": 18, "w": 26, "h": 26 },
+      "startup": 4, "active": 5, "recovery": 7
+    }
+  },
+  "special": {
+    "template": "leap",
+    "damage": 5, "knockback": 26, "growth": 30, "angle": [20, 100],
+    "hitbox": { "x": 4, "y": 36, "w": 22, "h": 24 },
+    "startup": 6, "active": 10, "recovery": 24,
+    "speed": 58
+  }
+}

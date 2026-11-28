@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "name": "Vendo",
+  "author": "Dana",
+  "colors": { "body": "#2fb344", "trim": "#ff3d3d" },
+  "look": { "skin": "light", "hair": "short", "hairColor": "black", "face": "angry", "headwear": "tv", "outfit": "hoodie" },
+  "stats": { "speed": 12, "power": 28, "weight": 26, "jump": 16, "reach": 16, "size": 2 },
+  "moves": {
+    "neutral": {
+      "damage": 5, "knockback": 20, "growth": 14, "angle": [90, 40],
+      "hitbox": { "x": 20, "y": 24, "w": 22, "h": 18 },
+      "startup": 4, "active": 3, "recovery": 10
+    },
+    "side": {
+      "damage": 13, "knockback": 36, "growth": 64, "angle": [85, 50],
+      "hitbox": { "x": 24, "y": 26, "w": 32, "h": 26 },
+      "startup": 12, "active": 4, "recovery": 22
+    },
+    "up": {
+      "damage": 9, "knockback": 30, "growth": 50, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 56, "w": 30, "h": 22 },
+      "startup": 7, "active": 4, "recovery": 15
+    },
+    "air": {
+      "damage": 8, "knockback": 26, "growth": 38, "angle": [70, 60],
+      "hitbox": { "x": 10, "y": 14, "w": 26, "h": 24 },
+      "startup": 5, "active": 5, "recovery": 8
+    }
+  },
+  "special": {
+    "template": "projectile",
+    "damage": 8, "knockback": 26, "growth": 26, "angle": [85, 45],
+    "startup": 13, "recovery": 20,
+    "speed": 42, "size": 14, "life": 70
+  }
+}

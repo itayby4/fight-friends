@@ -1,0 +1,13 @@
+# Dependencies and builds
+node_modules/
+dist/
+
+# Local tool settings
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Raw test pictures from image generation (large)
+art/tests/

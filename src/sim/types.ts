@@ -1,0 +1,112 @@
+// The complete state of a fight. Everything here is a whole number or a
+// boolean, so a state can be copied, compared and hashed exactly.
+
+export const Action = {
+  Free: 0,
+  Attack: 1,
+  Hitstun: 2,
+  Dead: 3,
+  Shield: 4,
+  Dodge: 5,
+  Grab: 6,
+} as const;
+
+export const MoveSlot = {
+  None: 0,
+  Neutral: 1,
+  Side: 2,
+  Up: 3,
+  Air: 4,
+  Special: 5,
+} as const;
+
+export const Winner = {
+  None: -1,
+  P1: 0,
+  P2: 1,
+  Draw: 2,
+} as const;
+
+export interface FighterState {
+  /** Centre of the feet, in units. */
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** 1 = facing right, -1 = facing left. */
+  facing: number;
+  grounded: boolean;
+  airJumps: number;
+  /** Rising from a jump with the button still held. Letting go cuts the jump short. */
+  jumping: boolean;
+  fastFall: boolean;
+  /** The special was already used since the last landing or hit. */
+  specialUsed: boolean;
+  action: number;
+  move: number;
+  moveFrame: number;
+  /** The current move already hit someone. */
+  hasHit: boolean;
+  /** Hitstun ticks left, or ticks until respawn. */
+  timer: number;
+  /** Damage in tenths of a percent. */
+  damage: number;
+  stocks: number;
+  /** Hits taken in the current combo. */
+  combo: number;
+  comboTimer: number;
+  /** Ticks of invulnerability left. */
+  invuln: number;
+  /** Shield strength left, in tenths of a percent of damage it can absorb. */
+  shield: number;
+  prevButtons: number;
+}
+
+export interface Projectile {
+  owner: number;
+  x: number;
+  y: number;
+  vx: number;
+  life: number;
+}
+
+/**
+ * Something that happened during a tick, for sounds and effects. Events are
+ * not part of the state: the fight never reads them back.
+ */
+export interface SimEvent {
+  type:
+    | 'hit'
+    | 'block'
+    | 'shieldbreak'
+    | 'ko'
+    | 'jump'
+    | 'land'
+    | 'swing'
+    | 'shoot'
+    | 'dodge'
+    | 'end';
+  /** The player it happened to (the victim for a hit). */
+  player: number;
+  /** Where, in units. */
+  x: number;
+  y: number;
+  /** For a hit: damage dealt in tenths of a percent. */
+  power: number;
+}
+
+export interface SimState {
+  tick: number;
+  /** Ticks the fight stays frozen after a hit, to make hits feel heavy. */
+  hitstop: number;
+  winner: number;
+  fighters: FighterState[];
+  projectiles: Projectile[];
+}
+
+export interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}

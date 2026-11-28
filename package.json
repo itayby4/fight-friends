@@ -1,0 +1,29 @@
+{
+  "name": "fight-friends",
+  "version": "0.1.0",
+  "description": "An open source platform fighter where friends bring their own characters.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "npm run build && tsx scripts/single-file.ts",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check-character": "tsx scripts/check-character.ts",
+    "league": "tsx scripts/league.ts",
+    "stat-probe": "tsx scripts/stat-probe.ts",
+    "move-probe": "tsx scripts/move-probe.ts",
+    "rooms": "node server/signal.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

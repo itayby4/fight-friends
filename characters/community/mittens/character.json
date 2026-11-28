@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "name": "Mittens",
+  "author": "Roni",
+  "colors": { "body": "#51cf66", "trim": "#f8f9fa" },
+  "look": { "skin": "light", "hair": "long", "hairColor": "pink", "face": "mask", "headwear": "ears", "outfit": "hoodie" },
+  "stats": { "speed": 24, "power": 14, "weight": 12, "jump": 24, "reach": 12, "size": 14 },
+  "moves": {
+    "neutral": {
+      "damage": 3, "knockback": 14, "growth": 8, "angle": [90, 35],
+      "hitbox": { "x": 16, "y": 20, "w": 18, "h": 14 },
+      "startup": 2, "active": 2, "recovery": 6
+    },
+    "side": {
+      "damage": 9, "knockback": 30, "growth": 50, "angle": [85, 45],
+      "hitbox": { "x": 20, "y": 20, "w": 24, "h": 16 },
+      "startup": 7, "active": 3, "recovery": 14
+    },
+    "up": {
+      "damage": 6, "knockback": 26, "growth": 38, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 42, "w": 22, "h": 18 },
+      "startup": 4, "active": 4, "recovery": 10
+    },
+    "air": {
+      "damage": 5, "knockback": 20, "growth": 30, "angle": [70, 70],
+      "hitbox": { "x": 12, "y": 16, "w": 24, "h": 22 },
+      "startup": 3, "active": 5, "recovery": 8
+    }
+  },
+  "special": {
+    "template": "dash",
+    "damage": 9, "knockback": 28, "growth": 44, "angle": [80, 60],
+    "hitbox": { "x": 10, "y": 18, "w": 22, "h": 26 },
+    "startup": 8, "active": 12, "recovery": 16,
+    "speed": 70
+  }
+}

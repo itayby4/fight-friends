@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "name": "Example",
+  "author": "Your Name",
+  "colors": { "body": "#7c4dff", "trim": "#c6ff00" },
+  "look": { "skin": "tan", "hair": "short", "hairColor": "brown", "face": "plain", "headwear": "cap", "outfit": "tee" },
+  "stats": { "speed": 18, "power": 18, "weight": 18, "jump": 18, "reach": 14, "size": 14 },
+  "moves": {
+    "neutral": {
+      "damage": 4, "knockback": 16, "growth": 10, "angle": [90, 40],
+      "hitbox": { "x": 18, "y": 22, "w": 20, "h": 16 },
+      "startup": 3, "active": 3, "recovery": 8
+    },
+    "side": {
+      "damage": 10, "knockback": 30, "growth": 55, "angle": [85, 50],
+      "hitbox": { "x": 22, "y": 22, "w": 26, "h": 18 },
+      "startup": 9, "active": 3, "recovery": 17
+    },
+    "up": {
+      "damage": 7, "knockback": 28, "growth": 42, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 46, "w": 26, "h": 20 },
+      "startup": 6, "active": 4, "recovery": 12
+    },
+    "air": {
+      "damage": 6, "knockback": 22, "growth": 34, "angle": [70, 70],
+      "hitbox": { "x": 14, "y": 18, "w": 26, "h": 26 },
+      "startup": 5, "active": 5, "recovery": 10
+    }
+  },
+  "special": {
+    "template": "dash",
+    "damage": 8, "knockback": 26, "growth": 40, "angle": [80, 60],
+    "hitbox": { "x": 12, "y": 22, "w": 26, "h": 32 },
+    "startup": 9, "active": 12, "recovery": 16,
+    "speed": 45
+  }
+}
