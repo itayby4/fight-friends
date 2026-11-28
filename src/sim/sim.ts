@@ -77,8 +77,18 @@ const JUMP_CUT = 640;
 // Where the current step sends its events. Only set while `step` runs.
 let sink: SimEvent[] | null = null;
 
-function emit(type: SimEvent['type'], player: number, x: number, y: number, power = 0): void {
-  if (sink) sink.push({ type, player, x, y, power });
+function emit(
+  type: SimEvent['type'],
+  player: number,
+  x: number,
+  y: number,
+  power = 0,
+  attacker?: number,
+): void {
+  if (!sink) return;
+  const e: SimEvent = { type, player, x, y, power };
+  if (attacker !== undefined) e.attacker = attacker;
+  sink.push(e);
 }
 
 // ---------------------------------------------------------------- set-up
@@ -98,7 +108,7 @@ function newFighter(x: number, y: number, facing: number, airJumps: number): Fig
     action: Action.Free,
     move: MoveSlot.None,
     moveFrame: 0,
-    hasHit: false,
+    hitMask: 0,
     timer: 0,
     damage: 0,
     stocks: STOCKS,
@@ -106,18 +116,30 @@ function newFighter(x: number, y: number, facing: number, airJumps: number): Fig
     comboTimer: 0,
     invuln: 0,
     shield: SHIELD_MAX,
+    outTick: -1,
     prevButtons: 0,
   };
 }
 
+/** The most fighters in one match. */
+export const MAX_PLAYERS = 4;
+
+/** Players 1 and 3 start facing right, players 2 and 4 facing left. */
+function startFacing(index: number): number {
+  return index % 2 === 0 ? 1 : -1;
+}
+
 export function createState(cfg: MatchConfig): SimState {
+  const n = cfg.chars.length;
+  if (n < 2 || n > MAX_PLAYERS) throw new Error(`a match needs 2 to ${MAX_PLAYERS} fighters, not ${n}`);
+  if (cfg.stage.spawns.length < n) throw new Error(`stage ${cfg.stage.name} has no start point for player ${n}`);
   return {
     tick: 0,
     hitstop: 0,
     winner: Winner.None,
-    fighters: [0, 1].map((i) => {
+    fighters: cfg.chars.map((c, i) => {
       const spawn = cfg.stage.spawns[i];
-      return newFighter(spawn.x, spawn.y, i === 0 ? 1 : -1, cfg.chars[i].airJumps);
+      return newFighter(spawn.x, spawn.y, startFacing(i), c.airJumps);
     }),
     projectiles: [],
   };
@@ -156,7 +178,7 @@ export function hashState(s: SimState): number {
     add(f.action);
     add(f.move);
     add(f.moveFrame);
-    add(f.hasHit ? 1 : 0);
+    add(f.hitMask);
     add(f.timer);
     add(f.damage);
     add(f.stocks);
@@ -164,6 +186,7 @@ export function hashState(s: SimState): number {
     add(f.comboTimer);
     add(f.invuln);
     add(f.shield);
+    add(f.outTick);
     add(f.prevButtons);
   }
   add(s.projectiles.length);
@@ -248,14 +271,14 @@ function endMove(f: FighterState): void {
   f.action = Action.Free;
   f.move = MoveSlot.None;
   f.moveFrame = 0;
-  f.hasHit = false;
+  f.hitMask = 0;
 }
 
 function startMove(f: FighterState, slot: number, index: number): void {
   f.action = Action.Attack;
   f.move = slot;
   f.moveFrame = 0;
-  f.hasHit = false;
+  f.hitMask = 0;
   emit('swing', index, f.x, f.y);
 }
 
@@ -263,7 +286,7 @@ function startGrab(f: FighterState, index: number): void {
   f.action = Action.Grab;
   f.move = MoveSlot.None;
   f.moveFrame = 0;
-  f.hasHit = false;
+  f.hitMask = 0;
   emit('swing', index, f.x, f.y);
 }
 
@@ -376,7 +399,7 @@ function attackControl(s: SimState, index: number, c: CharacterDef, input: numbe
 
 function respawn(f: FighterState, c: CharacterDef, stage: StageDef, index: number): void {
   const stocks = f.stocks;
-  const fresh = newFighter(stage.spawns[index].x, stage.respawnY, index === 0 ? 1 : -1, c.airJumps);
+  const fresh = newFighter(stage.spawns[index].x, stage.respawnY, startFacing(index), c.airJumps);
   Object.assign(f, fresh);
   f.stocks = stocks;
   f.grounded = false;
@@ -437,7 +460,7 @@ function control(s: SimState, index: number, input: number, cfg: MatchConfig): v
   if (f.action === Action.Grab) {
     f.moveFrame++;
     f.vx = approach(f.vx, 0, FRICTION);
-    const recovery = f.hasHit ? GRAB_HIT_RECOVERY : GRAB_MISS_RECOVERY;
+    const recovery = f.hitMask !== 0 ? GRAB_HIT_RECOVERY : GRAB_MISS_RECOVERY;
     if (f.moveFrame < GRAB_STARTUP + GRAB_ACTIVE + recovery && f.grounded) return;
     endMove(f);
   }
@@ -604,22 +627,31 @@ const PUSH_SPEED = 192;
 /**
  * Two fighters standing in the same spot gently push each other apart, so
  * they never hide inside one another. Rolling and dashing pass through.
+ * Every pair is checked, and all pushes are added up before any is applied,
+ * so player order never matters.
  */
 function separate(s: SimState, cfg: MatchConfig): void {
-  const a = s.fighters[0];
-  const b = s.fighters[1];
-  if (a.action === Action.Dead || b.action === Action.Dead) return;
-  if (!a.grounded || !b.grounded || a.y !== b.y) return;
-  if (a.action === Action.Dodge || b.action === Action.Dodge) return;
-  if (isDashing(a, cfg.chars[0]) || isDashing(b, cfg.chars[1])) return;
-  // They may overlap a little before the push starts.
-  const room = idiv((cfg.chars[0].bodyW + cfg.chars[1].bodyW) * 3, 10);
-  const overlap = room - Math.abs(a.x - b.x);
-  if (overlap <= 0) return;
-  const push = Math.min(PUSH_SPEED, idiv(overlap + 1, 2));
-  const aIsLeft = a.x <= b.x;
-  a.x += aIsLeft ? -push : push;
-  b.x += aIsLeft ? push : -push;
+  const n = s.fighters.length;
+  const pushes = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const a = s.fighters[i];
+      const b = s.fighters[j];
+      if (a.action === Action.Dead || b.action === Action.Dead) continue;
+      if (!a.grounded || !b.grounded || a.y !== b.y) continue;
+      if (a.action === Action.Dodge || b.action === Action.Dodge) continue;
+      if (isDashing(a, cfg.chars[i]) || isDashing(b, cfg.chars[j])) continue;
+      // They may overlap a little before the push starts.
+      const room = idiv((cfg.chars[i].bodyW + cfg.chars[j].bodyW) * 3, 10);
+      const overlap = room - Math.abs(a.x - b.x);
+      if (overlap <= 0) continue;
+      const push = Math.min(PUSH_SPEED, idiv(overlap + 1, 2));
+      const aIsLeft = a.x <= b.x;
+      pushes[i] += aIsLeft ? -push : push;
+      pushes[j] += aIsLeft ? push : -push;
+    }
+  }
+  for (let i = 0; i < n; i++) s.fighters[i].x += pushes[i];
 }
 
 // ------------------------------------------------------------------ hits
@@ -658,7 +690,7 @@ export function applyHit(v: FighterState, vc: CharacterDef, hit: Hit): void {
   v.timer = stun;
   v.move = MoveSlot.None;
   v.moveFrame = 0;
-  v.hasHit = false;
+  v.hitMask = 0;
   v.fastFall = false;
   v.jumping = false;
   v.specialUsed = false;
@@ -691,71 +723,88 @@ function moveProjectiles(s: SimState, cfg: MatchConfig): void {
 
 function resolveHits(s: SimState, cfg: MatchConfig): void {
   // Collect every hit first, then apply them, so player order never matters.
-  const hits: { victim: number; hit: Hit; x: number; y: number; grab?: boolean }[] = [];
+  const hits: { attacker: number; victim: number; hit: Hit; x: number; y: number; grab?: boolean }[] = [];
+  const n = s.fighters.length;
 
-  // Grabs: they catch a fighter even behind a shield.
-  for (let i = 0; i < 2; i++) {
+  // Grabs: they catch one fighter, even behind a shield. The nearest one wins.
+  for (let i = 0; i < n; i++) {
     const a = s.fighters[i];
-    const v = s.fighters[1 - i];
     const box = activeGrabBox(a, cfg.chars[i]);
-    if (!box || a.hasHit || !canBeHit(v)) continue;
-    if (!overlaps(box, hurtbox(v, cfg.chars[1 - i]))) continue;
-    a.hasHit = true;
+    if (!box || a.hitMask !== 0) continue;
+    let caught = -1;
+    for (let j = 0; j < n; j++) {
+      const v = s.fighters[j];
+      if (j === i || !canBeHit(v) || !overlaps(box, hurtbox(v, cfg.chars[j]))) continue;
+      if (caught < 0 || Math.abs(v.x - a.x) < Math.abs(s.fighters[caught].x - a.x)) caught = j;
+    }
+    if (caught < 0) continue;
+    const v = s.fighters[caught];
+    a.hitMask |= 1 << caught;
     hits.push({
-      victim: 1 - i,
+      attacker: i,
+      victim: caught,
       grab: true,
       x: v.x,
-      y: v.y - idiv(cfg.chars[1 - i].bodyH, 2),
+      y: v.y - idiv(cfg.chars[caught].bodyH, 2),
       hit: { ...THROW, dirX: THROW.dirX * a.facing },
     });
   }
 
-  for (let i = 0; i < 2; i++) {
+  // Attacks: one swing can hit every fighter it touches, each of them once.
+  for (let i = 0; i < n; i++) {
     const a = s.fighters[i];
-    const v = s.fighters[1 - i];
     const ac = cfg.chars[i];
-    if (a.hasHit || !canBeHit(v)) continue;
     const box = activeHitbox(a, ac);
     const m = getMove(ac, a.move);
-    const target = hurtbox(v, cfg.chars[1 - i]);
-    if (!box || !m || !overlaps(box, target)) continue;
-    a.hasHit = true;
-    hits.push({
-      victim: 1 - i,
-      // The middle of where the two boxes overlap.
-      x: idiv(Math.max(box.left, target.left) + Math.min(box.right, target.right), 2),
-      y: idiv(Math.max(box.top, target.top) + Math.min(box.bottom, target.bottom), 2),
-      hit: {
-        damage: m.damage,
-        kbBase: m.kbBase,
-        kbGrowth: m.kbGrowth,
-        dirX: m.dirX * a.facing,
-        dirY: m.dirY,
-        powerMult: ac.powerMult,
-      },
-    });
+    if (!box || !m) continue;
+    for (let j = 0; j < n; j++) {
+      const v = s.fighters[j];
+      if (j === i || a.hitMask & (1 << j) || !canBeHit(v)) continue;
+      const target = hurtbox(v, cfg.chars[j]);
+      if (!overlaps(box, target)) continue;
+      a.hitMask |= 1 << j;
+      hits.push({
+        attacker: i,
+        victim: j,
+        // The middle of where the two boxes overlap.
+        x: idiv(Math.max(box.left, target.left) + Math.min(box.right, target.right), 2),
+        y: idiv(Math.max(box.top, target.top) + Math.min(box.bottom, target.bottom), 2),
+        hit: {
+          damage: m.damage,
+          kbBase: m.kbBase,
+          kbGrowth: m.kbGrowth,
+          dirX: m.dirX * a.facing,
+          dirY: m.dirY,
+          powerMult: ac.powerMult,
+        },
+      });
+    }
   }
 
+  // Shots: each hits the first fighter it touches, then is gone.
   for (const p of s.projectiles) {
     const sp = cfg.chars[p.owner].special;
-    const victim = 1 - p.owner;
-    const v = s.fighters[victim];
-    if (sp.kind !== 'projectile' || !canBeHit(v)) continue;
-    if (!overlaps(projectileBox(p.x, p.y, sp.size), hurtbox(v, cfg.chars[victim]))) continue;
-    p.life = 0;
-    hits.push({
-      victim,
-      x: p.x,
-      y: p.y,
-      hit: {
-        damage: sp.damage,
-        kbBase: sp.kbBase,
-        kbGrowth: sp.kbGrowth,
-        dirX: sp.dirX * (p.vx < 0 ? -1 : 1),
-        dirY: sp.dirY,
-        powerMult: cfg.chars[p.owner].powerMult,
-      },
-    });
+    if (sp.kind !== 'projectile') continue;
+    for (let victim = 0; victim < n && p.life > 0; victim++) {
+      const v = s.fighters[victim];
+      if (victim === p.owner || !canBeHit(v)) continue;
+      if (!overlaps(projectileBox(p.x, p.y, sp.size), hurtbox(v, cfg.chars[victim]))) continue;
+      p.life = 0;
+      hits.push({
+        attacker: p.owner,
+        victim,
+        x: p.x,
+        y: p.y,
+        hit: {
+          damage: sp.damage,
+          kbBase: sp.kbBase,
+          kbGrowth: sp.kbGrowth,
+          dirX: sp.dirX * (p.vx < 0 ? -1 : 1),
+          dirY: sp.dirY,
+          powerMult: cfg.chars[p.owner].powerMult,
+        },
+      });
+    }
   }
   s.projectiles = s.projectiles.filter((p) => p.life > 0);
 
@@ -763,13 +812,13 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
     const v = s.fighters[h.victim];
     if (isShielding(v) && !h.grab) {
       blockHit(v, h.hit, h.victim);
-      emit('block', h.victim, h.x, h.y);
+      emit('block', h.victim, h.x, h.y, 0, h.attacker);
       s.hitstop = Math.max(s.hitstop, 3);
     } else {
       const before = v.damage;
       applyHit(v, cfg.chars[h.victim], h.hit);
       const dealt = v.damage - before;
-      emit('hit', h.victim, h.x, h.y, dealt);
+      emit('hit', h.victim, h.x, h.y, dealt, h.attacker);
       // A short freeze makes a hit feel heavy. Bigger hits freeze longer.
       s.hitstop = Math.max(s.hitstop, Math.min(10, 2 + idiv(dealt, 30)));
     }
@@ -790,21 +839,56 @@ function checkKnockouts(s: SimState, cfg: MatchConfig): void {
       f.vx = 0;
       f.vy = 0;
       f.grounded = false;
+      if (f.stocks <= 0) f.outTick = s.tick;
     }
   }
-  const out1 = s.fighters[0].stocks <= 0;
-  const out2 = s.fighters[1].stocks <= 0;
-  if (out1 && out2) s.winner = Winner.Draw;
-  else if (out1) s.winner = Winner.P2;
-  else if (out2) s.winner = Winner.P1;
-  else if (s.tick >= MATCH_TICKS) {
-    // Time is up: more stocks wins, then less damage.
-    const [a, b] = s.fighters;
-    if (a.stocks !== b.stocks) s.winner = a.stocks > b.stocks ? Winner.P1 : Winner.P2;
-    else if (a.damage !== b.damage) s.winner = a.damage < b.damage ? Winner.P1 : Winner.P2;
-    else s.winner = Winner.Draw;
-  }
+  s.winner = decideWinner(s);
   if (s.winner !== Winner.None) emit('end', s.winner, 0, 0);
+}
+
+/**
+ * The last fighter with stocks left wins. When time is up, the most stocks
+ * wins, then the least damage; a tie at the top is a draw.
+ */
+function decideWinner(s: SimState): number {
+  const alive: number[] = [];
+  s.fighters.forEach((f, i) => {
+    if (f.stocks > 0) alive.push(i);
+  });
+  if (alive.length === 0) return Winner.Draw;
+  if (alive.length === 1) return alive[0];
+  if (s.tick < MATCH_TICKS) return Winner.None;
+  let best: number[] = [];
+  for (const i of alive) {
+    const f = s.fighters[i];
+    const b = best.length ? s.fighters[best[0]] : null;
+    if (!b || f.stocks > b.stocks || (f.stocks === b.stocks && f.damage < b.damage)) best = [i];
+    else if (f.stocks === b.stocks && f.damage === b.damage) best.push(i);
+  }
+  return best.length === 1 ? best[0] : Winner.Draw;
+}
+
+/**
+ * Where each fighter finished: 1 for the winner, then by who lasted longer.
+ * Fighters still in at the end are ranked by stocks, then damage.
+ */
+export function placings(s: SimState): number[] {
+  const order = s.fighters.map((_, i) => i);
+  const key = (i: number) => {
+    const f = s.fighters[i];
+    return f.outTick < 0 ? [1, f.stocks, -f.damage] : [0, f.outTick, 0];
+  };
+  order.sort((a, b) => {
+    if (a === s.winner) return -1;
+    if (b === s.winner) return 1;
+    const ka = key(a);
+    const kb = key(b);
+    for (let k = 0; k < 3; k++) if (ka[k] !== kb[k]) return kb[k] - ka[k];
+    return 0;
+  });
+  const places = new Array<number>(s.fighters.length);
+  order.forEach((player, rank) => (places[player] = rank + 1));
+  return places;
 }
 
 // ------------------------------------------------------------------ step
@@ -828,12 +912,13 @@ export function step(
     return;
   }
   sink = events ?? null;
-  for (let i = 0; i < 2; i++) control(s, i, inputs[i], cfg);
-  for (let i = 0; i < 2; i++) physics(s.fighters[i], cfg.chars[i], cfg.stage, inputs[i], i);
+  const n = s.fighters.length;
+  for (let i = 0; i < n; i++) control(s, i, inputs[i] ?? 0, cfg);
+  for (let i = 0; i < n; i++) physics(s.fighters[i], cfg.chars[i], cfg.stage, inputs[i] ?? 0, i);
   separate(s, cfg);
   moveProjectiles(s, cfg);
   resolveHits(s, cfg);
   checkKnockouts(s, cfg);
-  for (let i = 0; i < 2; i++) s.fighters[i].prevButtons = inputs[i];
+  for (let i = 0; i < n; i++) s.fighters[i].prevButtons = inputs[i] ?? 0;
   sink = null;
 }

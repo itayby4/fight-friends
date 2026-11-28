@@ -38,6 +38,8 @@ const rooftop: StageDef = {
   spawns: [
     { x: fromPx(210), y: fromPx(270) },
     { x: fromPx(430), y: fromPx(270) },
+    { x: fromPx(130), y: fromPx(270) },
+    { x: fromPx(510), y: fromPx(270) },
   ],
   respawnY: fromPx(100),
 };
@@ -58,6 +60,8 @@ const towers: StageDef = {
   spawns: [
     { x: fromPx(190), y: fromPx(250) },
     { x: fromPx(450), y: fromPx(250) },
+    { x: fromPx(160), y: fromPx(150) },
+    { x: fromPx(480), y: fromPx(150) },
   ],
   respawnY: fromPx(90),
 };

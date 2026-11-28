@@ -20,11 +20,15 @@ export const MoveSlot = {
   Special: 5,
 } as const;
 
+/**
+ * Who won. A winner is a player number (0 for player 1, and so on), or one
+ * of these.
+ */
 export const Winner = {
   None: -1,
+  Draw: -2,
   P1: 0,
   P2: 1,
-  Draw: 2,
 } as const;
 
 export interface FighterState {
@@ -45,8 +49,8 @@ export interface FighterState {
   action: number;
   move: number;
   moveFrame: number;
-  /** The current move already hit someone. */
-  hasHit: boolean;
+  /** Who the current move already hit or caught: one bit per player. */
+  hitMask: number;
   /** Hitstun ticks left, or ticks until respawn. */
   timer: number;
   /** Damage in tenths of a percent. */
@@ -59,6 +63,8 @@ export interface FighterState {
   invuln: number;
   /** Shield strength left, in tenths of a percent of damage it can absorb. */
   shield: number;
+  /** The tick this fighter lost their last stock, or -1. Sets the places at the end. */
+  outTick: number;
   prevButtons: number;
 }
 

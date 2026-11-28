@@ -4,6 +4,7 @@
 // Each side checks the other side's character with the same fairness check,
 // so nobody can bring an unfair fighter into an online match.
 
+import { RULES_VERSION } from '../sim/version';
 import { validateCharacter } from '../balance/validate';
 import { toRaw, type CharacterDef } from '../sim/character';
 import type { MatchConfig } from '../sim/sim';
@@ -79,6 +80,12 @@ function startMatch(): void {
   onStart(current);
 }
 
+/** The host picks the match settings, tells the friend, and starts. */
+function sendStart(): void {
+  link?.send(JSON.stringify({ k: 'start', stage: stageIndex }), true);
+  startMatch();
+}
+
 function handleMessage(data: string): void {
   let msg: Record<string, unknown>;
   try {
@@ -89,6 +96,12 @@ function handleMessage(data: string): void {
   if (msg.k === 'i' || msg.k === 'h') {
     current?.session.receive(data);
   } else if (msg.k === 'hello') {
+    // Both sides must run the same rules, or the fight would drift apart.
+    if (msg.v !== RULES_VERSION) {
+      const theirs = typeof msg.v === 'number' ? `version ${msg.v}` : 'an older version';
+      leave(`Your friend has ${theirs} of the game and you have version ${RULES_VERSION}. You both need the same one.`);
+      return;
+    }
     // Never trust the other side's character: check it like any other.
     const report = validateCharacter(msg.char);
     if (!report.ok || !report.character) {
@@ -97,10 +110,7 @@ function handleMessage(data: string): void {
       return;
     }
     remoteChar = report.character;
-    if (isHost) {
-      link?.send(JSON.stringify({ k: 'start', stage: stageIndex }), true);
-      startMatch();
-    }
+    if (isHost) sendStart();
   } else if (msg.k === 'start' && !isHost) {
     const index = Number(msg.stage);
     stageIndex = Number.isInteger(index) && index >= 0 && index < stages.length ? index : 0;
@@ -115,7 +125,7 @@ function wire(next: PeerLink): void {
   next.onMessage = handleMessage;
   next.onOpen = () => {
     status('Connected! Starting...');
-    next.send(JSON.stringify({ k: 'hello', char: toRaw(localChar!) }), true);
+    next.send(JSON.stringify({ k: 'hello', v: RULES_VERSION, char: toRaw(localChar!) }), true);
   };
   next.onClose = () => {
     if (link !== next) return;
@@ -239,8 +249,7 @@ async function join(byHand = false): Promise<void> {
 export function rematch(): void {
   if (!link || !current?.session.finished) return;
   if (isHost) {
-    link.send(JSON.stringify({ k: 'start', stage: stageIndex }), true);
-    startMatch();
+    sendStart();
   } else {
     link.send(JSON.stringify({ k: 'again' }), true);
   }
