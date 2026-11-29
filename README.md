@@ -196,6 +196,8 @@ Good to know:
 npm test                              run all tests
 npm run check-character -- <file>     is this character fair?
 npm run league                        bots play every character against every other
+npm run league -- 40 Scrapper          only the matches of one character (faster)
+npm run why-ko -- <file> <file>       how the first character loses stocks: hit off, or fell by itself
 npm run stat-probe                    is any stat worth more than the others?
 npm run move-probe                    does the move cost formula price trades fairly?
 npm run build                         build the game into the dist/ folder

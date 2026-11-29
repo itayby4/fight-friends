@@ -17,7 +17,8 @@
     "league": "tsx scripts/league.ts",
     "stat-probe": "tsx scripts/stat-probe.ts",
     "move-probe": "tsx scripts/move-probe.ts",
-    "rooms": "node server/signal.mjs"
+    "rooms": "node server/signal.mjs",
+    "why-ko": "tsx scripts/why-ko.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

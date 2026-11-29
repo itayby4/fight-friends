@@ -1,5 +1,9 @@
-// How does a fighter lose stocks? Counts knock-outs right after being hit
-// against ones with no recent hit (falling off by itself).
+// How does a fighter lose stocks? Thinking bots play 12 matches, and every
+// knock-out is counted as "hit off" (hit in the last two seconds) or "fell"
+// (no recent hit). Many falls point at a recovery problem, in a character or
+// in the bots, rather than at balance.
+//
+//   npm run why-ko -- characters/builtin/scrapper/character.json characters/builtin/zippy/character.json
 import { readFileSync } from 'node:fs';
 import { makeRng } from '../src/balance/bot';
 import { makeSmartBot } from '../src/balance/smartbot';
@@ -8,8 +12,7 @@ import { stages } from '../src/game/stages';
 import { createState, step } from '../src/sim/sim';
 import { Action, Winner, type SimEvent } from '../src/sim/types';
 
-const root = 'C:/Users/PC/Desktop/Fight Freinds/';
-const load = (p: string) => validateCharacter(JSON.parse(readFileSync(root + p, 'utf8'))).character!;
+const load = (p: string) => validateCharacter(JSON.parse(readFileSync(p, 'utf8'))).character!;
 const me = load(process.argv[2] ?? 'characters/builtin/scrapper/character.json');
 const foe = load(process.argv[3] ?? 'characters/builtin/zippy/character.json');
 let selfKo = 0;
