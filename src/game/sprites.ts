@@ -298,6 +298,14 @@ export function isStriking(f: FighterState, c: CharacterDef): boolean {
 /** The authored numbers of the move in a slot, for its look-only style. */
 function specOf(c: CharacterDef, slot: number): MoveSpec | null {
   switch (slot) {
+    case MoveSlot.Down:
+      return c.spec.extra.down ?? c.spec.moves.neutral;
+    case MoveSlot.Dash:
+      return c.spec.extra.dash ?? c.spec.moves.side;
+    case MoveSlot.AirUp:
+      return c.spec.extra.airUp ?? c.spec.moves.up;
+    case MoveSlot.AirDown:
+      return c.spec.extra.airDown ?? c.spec.moves.air;
     case MoveSlot.Neutral:
       return c.spec.moves.neutral;
     case MoveSlot.Side:
@@ -317,15 +325,22 @@ type Style = AttackStyle | 'throw';
 
 /** How an attack looks: the author's choice, or a guess from its hitbox. */
 function styleOf(c: CharacterDef, slot: number, m: MoveDef, g: Geometry): Style {
+  if (slot === MoveSlot.Super) {
+    const kind = c.superMove.kind;
+    return kind === 'rocket' ? 'uppercut' : kind === 'rush' ? 'headbutt' : 'throw';
+  }
   if (m.hit.w === 0) return 'throw';
   const chosen = specOf(c, slot)?.style;
   if (chosen) return chosen;
   if (slot === MoveSlot.Special) return c.special.kind === 'leap' ? 'uppercut' : 'headbutt';
+  const air = slot === MoveSlot.Air || slot === MoveSlot.AirUp || slot === MoveSlot.AirDown;
   const x = toPx(m.hit.x);
   const y = toPx(m.hit.y);
   const w = toPx(m.hit.w);
   const h = toPx(m.hit.h);
-  if (slot === MoveSlot.Air && Math.abs(x) < g.torsoW / 2 + 4 && w >= g.torsoW) return 'spin';
+  if (air && Math.abs(x) < g.torsoW / 2 + 4 && w >= g.torsoW && slot !== MoveSlot.AirDown) return 'spin';
+  if (slot === MoveSlot.AirDown && y < g.hipY) return 'kick';
+  if (slot === MoveSlot.AirDown) return 'slam';
   if (y <= g.hipY + 3) return 'kick';
   if (y >= g.chinY - 1) return 'uppercut';
   if (w >= h * 1.6 && w >= 18) return 'swing';
@@ -417,6 +432,25 @@ export function poseOf(f: FighterState, c: CharacterDef, tick: number): Pose {
     return pose;
   }
 
+  if (f.action === Action.Ledge) {
+    // Hanging from the edge by both hands, legs dangling and kicking a little.
+    const kick = Math.sin((tick / 18) * TAU);
+    // The ledge is at three quarters of the body height: the hands hold it there.
+    const top = toPx(c.bodyH) * 0.75 + 1;
+    pose.bob = 0;
+    pose.lean = 1.5;
+    pose.tilt = 0.12;
+    pose.headTilt = -0.15;
+    pose.turn = 0.3;
+    pose.front = { x: g.torsoW / 2 + 1, y: top + 1, size: 3 };
+    pose.back = { x: g.torsoW / 2 - 2, y: top };
+    pose.legs = [
+      { dx: -1 + kick, lift: 1 },
+      { dx: 1 - kick, lift: 2 },
+    ];
+    return pose;
+  }
+
   if (f.action === Action.Dodge) {
     // Tucked into a ball, rolling the way it travels.
     const forward = f.vx * f.facing >= 0;
@@ -499,7 +533,7 @@ function attackPose(
 
   pose.bob = airborne ? 0 : 1;
   pose.shout = striking;
-  pose.streaks = striking && f.move === MoveSlot.Special && !thrown;
+  pose.streaks = striking && (f.move === MoveSlot.Special || f.move === MoveSlot.Super) && !thrown;
 
   // Where the striking hand starts from.
   let wound = { x: -4, y: g.shoulderY + 1 };

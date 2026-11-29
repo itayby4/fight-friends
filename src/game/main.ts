@@ -235,7 +235,11 @@ function tick(): void {
     step(state, inputs, cfg, events);
   }
   if (state) {
-    addEffects(events, cfg.chars.map((c) => c.colors.trim));
+    addEffects(
+      events,
+      cfg.chars.map((c) => c.colors.trim),
+      cfg.chars.map((c) => c.superName),
+    );
     const now = state;
     playEvents(events, (player) => now.fighters[player]?.combo ?? 1);
     trackCombos(events, state);

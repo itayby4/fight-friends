@@ -46,3 +46,8 @@ eye, and black for the eyepatch.
   shoots forward in a flat straight line about 120 pixels, beak first,
   leaving a few loose feathers behind. He does not drop while swooping, and
   he needs a moment to flap upright afterwards.
+- **Down (Peg Leg Sweep):** a low sweep with the wooden peg leg along the floor.
+- **Dash (Cutlass Charge):** at a full run, a wide cutlass slash in front.
+- **Air up (Wing Flap):** both wings beat hard above the head.
+- **Air down (Talon Dive):** talons first, straight down.
+- **Super (BROADSIDE!):** the same rush super as every dash fighter, with cannon smoke.

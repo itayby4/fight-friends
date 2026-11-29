@@ -58,3 +58,8 @@ purple and no rust brown, so he does not sink into the stage.
   after him on a bungee cord, so he is never without it. The hit is a small
   box above his head and it is weak: the height is the point. He cannot act
   for half a second afterwards, so a missed Shell Shot can be punished.
+- **Down (Slime Slide):** a wave of slime along the floor knocks feet away.
+- **Dash (Lance Poke):** the long lance thrust forward with all his slow weight.
+- **Air up (Helm Butt):** the helmet butts straight up.
+- **Air down (Shell Slam):** the whole shell drops down.
+- **Super (SLIME TIDE):** the same rocket super as every leap fighter.

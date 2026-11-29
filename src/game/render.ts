@@ -10,6 +10,7 @@ import {
   isDodgeSafe,
   MATCH_TICKS,
   projectileBox,
+  METER_MAX,
   SHIELD_MAX,
   type MatchConfig,
 } from '../sim/sim';
@@ -66,6 +67,10 @@ const HEAPS: number[][] = [
   [560, 80, 90],
 ];
 
+// Background pictures, one per stage, found by file name. A stage without
+// one is drawn from its colours alone.
+const ART = import.meta.glob<string>('./stages/art/*.png', { eager: true, query: '?url', import: 'default' });
+
 /** Loaded background pictures by address. */
 const pictures = new Map<string, HTMLImageElement>();
 
@@ -82,7 +87,8 @@ function pictureOf(url: string): HTMLImageElement | null {
 function drawBackground(ctx: Ctx, stage: StageInfo): void {
   ctx.fillStyle = stage.sky;
   ctx.fillRect(-16, -16, SCREEN_W + 32, SCREEN_H + 32);
-  const art = stage.art ? pictureOf(stage.art) : null;
+  const url = ART[`./stages/art/${stage.art}.png`];
+  const art = url ? pictureOf(url) : null;
   if (art) {
     // A little bigger than the screen, so screen shake never shows an edge.
     ctx.drawImage(art, -8, -5, SCREEN_W + 16, SCREEN_H + 10);
@@ -320,8 +326,9 @@ function drawCombos(ctx: Ctx, cfg: MatchConfig, centers: readonly number[]): voi
 function drawProjectiles(ctx: Ctx, s: SimState, cfg: MatchConfig): void {
   for (const p of s.projectiles) {
     const c = cfg.chars[p.owner];
-    if (c.special.kind !== 'projectile') continue;
-    const box = projectileBox(p.x, p.y, c.special.size);
+    const shot = p.big ? c.superMove : c.special;
+    if (shot.kind !== 'projectile' && shot.kind !== 'blast') continue;
+    const box = projectileBox(p.x, p.y, shot.size);
     const grow = (r: Rect, by: number): Rect => ({
       left: r.left - by,
       top: r.top - by,
@@ -331,6 +338,15 @@ function drawProjectiles(ctx: Ctx, s: SimState, cfg: MatchConfig): void {
     fillBox(ctx, grow(box, 256), OUTLINE);
     fillBox(ctx, box, c.colors.trim);
     fillBox(ctx, grow(box, -768), '#ffffff');
+    if (p.big) {
+      // A super blast crackles: a flickering ring around it.
+      ctx.save();
+      ctx.globalAlpha = s.tick & 2 ? 0.7 : 0.35;
+      fillBox(ctx, grow(box, 1024), c.colors.body);
+      ctx.restore();
+      fillBox(ctx, box, c.colors.trim);
+      fillBox(ctx, grow(box, -1536), '#ffffff');
+    }
   }
 }
 
@@ -345,8 +361,8 @@ function drawDebug(ctx: Ctx, s: SimState, cfg: MatchConfig): void {
     if (grab) strokeBox(ctx, grab, '#ffffff');
   }
   for (const p of s.projectiles) {
-    const sp = cfg.chars[p.owner].special;
-    if (sp.kind === 'projectile') strokeBox(ctx, projectileBox(p.x, p.y, sp.size), '#ff3b3b');
+    const sp = p.big ? cfg.chars[p.owner].superMove : cfg.chars[p.owner].special;
+    if (sp.kind === 'projectile' || sp.kind === 'blast') strokeBox(ctx, projectileBox(p.x, p.y, sp.size), '#ff3b3b');
   }
   strokeBox(ctx, cfg.stage.blast, '#ff3b3b');
   ctx.font = `10px ${FONT}`;
@@ -392,6 +408,13 @@ function drawHud(ctx: Ctx, s: SimState, cfg: MatchConfig, net: NetView | null): 
     ctx.fillRect(cx + 15, 343, 30, 5);
     ctx.fillStyle = '#74c0fc';
     ctx.fillRect(cx + 16, 344, Math.round((28 * Math.max(0, f.shield)) / SHIELD_MAX), 3);
+    // The super meter, across the bottom of the panel. It flashes when full.
+    const full = f.meter >= METER_MAX;
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(cx - 48, 349, 96, 5);
+    ctx.fillStyle = full ? (s.tick & 8 ? '#ffffff' : '#ffd43b') : '#ff922b';
+    ctx.fillRect(cx - 47, 350, Math.round((94 * f.meter) / METER_MAX), 3);
+    if (full) label(ctx, 'SUPER!', cx + 30, 322, 8, s.tick & 8 ? '#ffffff' : '#ffd43b');
   }
 }
 
@@ -421,6 +444,11 @@ export function drawMatch(
   drawBackground(ctx, stage);
   drawStage(ctx, stage);
   drawShadows(ctx, s, cfg, stage);
+  if (s.superFreeze > 0) {
+    // A super is starting: everything goes dark except the fighters.
+    ctx.fillStyle = `rgba(10,6,20,${0.25 + 0.02 * s.superFreeze})`;
+    ctx.fillRect(-16, -16, SCREEN_W + 32, SCREEN_H + 32);
+  }
   for (let i = 0; i < s.fighters.length; i++) drawFighter(ctx, s, i, cfg.chars[i], clock);
   drawProjectiles(ctx, s, cfg);
   drawEffects(ctx);
@@ -468,10 +496,14 @@ export function drawHelp(ctx: Ctx, stage: StageInfo): void {
         ['DAMAGE', 'THE HIGHER YOUR %, THE FURTHER YOU FLY WHEN HIT.'],
         ['MOVE', 'ARROWS. HOLD JUMP FOR A HIGH JUMP, TAP FOR A HOP.'],
         ['HIT', 'ATTACK. HOLD AN ARROW FOR A DIFFERENT ATTACK.'],
+        ['RUN + HIT', 'A DASH ATTACK.'],
+        ['CHAIN', 'WHEN A HIT LANDS, HIT AGAIN WITH ANOTHER ARROW.'],
         ['SPC', 'YOUR SPECIAL POWER: A DASH, A LEAP OR A SHOT.'],
+        ['SUPER', 'WHEN THE BAR IS FULL. HITTING FILLS IT.'],
         ['SHD', 'SHIELD. IT BLOCKS ATTACKS BUT WEARS DOWN.'],
         ['SHD + ARROW', 'ROLL OUT OF THE WAY.'],
         ['SHD + HIT', 'GRAB. IT GOES THROUGH A SHIELD.'],
+        ['EDGE', 'FALL NEXT TO THE EDGE TO HANG ON. UP TO CLIMB.'],
         ['TIME', 'AFTER 3 MINUTES, WHOEVER IS AHEAD WINS.'],
       ]
     : [
@@ -479,22 +511,26 @@ export function drawHelp(ctx: Ctx, stage: StageInfo): void {
         ['DAMAGE', 'THE HIGHER YOUR %, THE FURTHER YOU FLY WHEN HIT.'],
         ['P1 / P2', 'A D W S + F G H    /    ARROWS + K L ;'],
         ['JUMP', 'W OR UP. HOLD FOR A HIGH JUMP, TAP FOR A HOP.'],
-        ['ATTACK', 'F OR K. HOLD A DIRECTION FOR A DIFFERENT ATTACK.'],
+        ['ATTACK', 'F OR K. UP, DOWN OR SIDE FOR A DIFFERENT ATTACK.'],
+        ['DASH ATTACK', 'ATTACK WHILE RUNNING AT FULL SPEED.'],
+        ['CHAIN', 'WHEN A HIT LANDS, ATTACK AGAIN WITH ANOTHER DIRECTION.'],
         ['SPECIAL', 'G OR L. A DASH, A LEAP OR A SHOT.'],
+        ['SUPER', 'ATTACK + SPECIAL WHEN THE BAR IS FULL. HITS FILL IT.'],
         ['SHIELD', 'H OR ;  IT BLOCKS ATTACKS BUT WEARS DOWN.'],
         ['ROLL', 'SHIELD + LEFT OR RIGHT.'],
         ['GRAB', 'SHIELD + ATTACK. IT GOES THROUGH A SHIELD.'],
+        ['EDGE', 'FALL NEXT TO THE EDGE TO HANG ON. UP TO CLIMB.'],
         ['TIME', 'AFTER 3 MINUTES, WHOEVER IS AHEAD WINS.'],
       ];
   rows.forEach(([name, text], i) => {
-    const y = 62 + i * 24;
+    const y = 58 + i * 17;
     ctx.font = `bold 10px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ff5d8f';
     ctx.fillText(name, 50, y);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, 150, y);
+    ctx.fillText(text, 160, y);
   });
   label(ctx, 'ATTACK BEATS GRAB.  GRAB BEATS SHIELD.  SHIELD BEATS ATTACK.', SCREEN_W / 2, 310, 10, '#ffd43b');
   label(ctx, isTouch ? 'TAP HELP TO GO BACK' : 'PRESS ANY KEY TO GO BACK', SCREEN_W / 2, 330, 10, '#b9a7d6');

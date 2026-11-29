@@ -121,6 +121,14 @@ export function playEvents(events: readonly SimEvent[], comboOf: (player: number
       case 'shoot':
         tone('square', 900, 300, 0.12, 0.25);
         break;
+      case 'super':
+        tone('sawtooth', 200, 1200, 0.35, 0.45);
+        tone('square', 600, 1800, 0.3, 0.3, 0.1);
+        crunch(0.3, 0.5, 'highpass', 2500);
+        break;
+      case 'ledge':
+        tone('square', 500, 700, 0.05, 0.2);
+        break;
       case 'dodge':
         crunch(0.12, 0.15, 'bandpass', 1200);
         break;

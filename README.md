@@ -16,8 +16,20 @@ move cost formula has a known problem (see "Open problem" in
 
 - **Fair by design.** Every character gets the same 100 stat points and the
   same 75 move points. A checker rejects any character that goes over.
-- **Combo rules.** Hits in a combo do less damage and less stun each time,
-  and a combo finder rejects characters with endless or oversized combos.
+- **Combos.** When an attack lands, cancel it into a different attack:
+  up to three in a chain. Hits in a combo do less damage and less stun each
+  time, a counter shows the hits and damage, and a combo finder rejects
+  characters with endless or oversized combos.
+- **Nine attacks each:** neutral, side, up, air, down, dash attack, up and
+  down in the air, and a special. Extra attacks have their own budget, and
+  a character without them borrows the main ones.
+- **Super moves.** Hitting (and being hit) fills a meter. When it is full,
+  attack + special unleashes a super. Supers are the same for everyone with
+  the same kind of special; each character only names theirs.
+- **Ledges.** Fall next to the edge of the stage to hang on, then climb up
+  or jump back.
+- **Smooth puppet animation.** Fighters breathe, run, wind up, snap, squash,
+  stretch and tumble. Stages have pixel art backgrounds.
 - **Make a character** in the game: pick the look, move the stat sliders,
   edit the moves, and see at once whether it is fair.
 - **One shared look.** The seven fighters in the repo are detailed pixel art
@@ -69,9 +81,15 @@ file straight from a folder.)
 | Special | G | L |
 | Shield | H | ; |
 | Grab | H + F | ; + K |
+| Super (meter full) | F + G | K + L |
 
 - Hold jump for a full jump, or tap it for a short hop.
-- Hold a direction while pressing attack for a different attack.
+- Hold a direction (up, down or sideways) while pressing attack for a
+  different attack. Attack while running flat out for a dash attack.
+- When an attack hits, press attack again with another direction to chain
+  it into the next attack (up to three).
+- Falling next to the edge of the stage grabs it. Up or toward the stage
+  climbs, jump jumps off, down lets go.
 - While shielding, tap left or right to dodge roll.
 - Attacks beat grabs, grabs beat shields, and shields beat attacks.
 - Each fighter has 3 stocks. A match lasts at most 3 minutes; when time is

@@ -4,7 +4,7 @@
 
 import { FP, idiv } from '../sim/fixed';
 import { Btn } from '../sim/input';
-import { createState, step, type MatchConfig } from '../sim/sim';
+import { createState, step, type MatchConfig, METER_MAX } from '../sim/sim';
 import { Action, Winner, type SimState } from '../sim/types';
 
 /** Ten minutes of game time. A match that runs this long counts as unfinished. */
@@ -33,11 +33,21 @@ export function makeBot(
     neutral.hit.x + idiv(neutral.hit.w, 2),
     side.hit.x + idiv(side.hit.w, 2),
   );
-  const attackRange = armLength + idiv(cfg.chars[1 - index].bodyW, 2) - 4 * FP;
   let prev = 0;
   return (s) => {
     const me = s.fighters[index];
-    const foe = s.fighters[1 - index];
+    // Fight the nearest opponent still in the match.
+    let foeIndex = index === 0 ? 1 : 0;
+    let nearest = Infinity;
+    s.fighters.forEach((f, i) => {
+      const d = Math.abs(f.x - me.x) + Math.abs(f.y - me.y);
+      if (i !== index && f.action !== Action.Dead && f.stocks > 0 && d < nearest) {
+        nearest = d;
+        foeIndex = i;
+      }
+    });
+    const foe = s.fighters[foeIndex];
+    const attackRange = armLength + idiv(cfg.chars[foeIndex].bodyW, 2) - 4 * FP;
     let out = 0;
     // A button only counts as pressed if it was up on the tick before.
     const tap = (button: number) => {
@@ -55,7 +65,10 @@ export function makeBot(
       if (Math.abs(me.x - middle) < Math.abs(me.x - idiv(floor.left + floor.right, 2))) floor = s;
       if (me.x >= s.left && me.x <= s.right) overGround = true;
     }
-    if (!overGround) {
+    if (me.action === Action.Ledge) {
+      // Climb back up, with a fresh press every other tick.
+      if (me.moveFrame > 8 && me.moveFrame % 2 === 1) out |= me.x < floor.left ? Btn.Right : Btn.Left;
+    } else if (!overGround) {
       // Get back to the stage.
       out |= me.x < floor.left ? Btn.Right : Btn.Left;
       if (me.vy > 0) tap(Btn.Jump);
@@ -67,7 +80,14 @@ export function makeBot(
       const near = Math.abs(dx) < attackRange && Math.abs(dy) < 44 * FP;
       if (near) {
         const roll = rng() % 10;
-        if (roll < 4) {
+        if (me.meter >= METER_MAX && roll < 3) {
+          out |= toward;
+          tap(Btn.Attack | Btn.Special);
+        } else if (me.action === Action.Attack && me.connected) {
+          // Keep a chain going.
+          out |= roll < 5 ? toward : roll < 8 ? Btn.Up : Btn.Down;
+          tap(Btn.Attack);
+        } else if (roll < 4) {
           out |= toward;
           tap(Btn.Attack);
         } else if (roll < 6) {
@@ -78,6 +98,9 @@ export function makeBot(
         } else if (roll < 8) {
           out |= toward;
           tap(Btn.Special);
+        } else if (roll < 9) {
+          out |= Btn.Down;
+          tap(Btn.Attack);
         }
       } else {
         out |= toward;
@@ -94,9 +117,13 @@ export function makeBot(
 export function playBotMatch(cfg: MatchConfig, seed: number): SimState {
   const s = createState(cfg);
   const rng = makeRng(seed);
-  const bots = [makeBot(0, cfg, rng), makeBot(1, cfg, rng)];
+  const bots = cfg.chars.map((_, i) => makeBot(i, cfg, rng));
   while (s.winner === Winner.None && s.tick < MAX_MATCH_TICKS) {
-    step(s, [bots[0](s), bots[1](s)], cfg);
+    step(
+      s,
+      bots.map((bot) => bot(s)),
+      cfg,
+    );
   }
   return s;
 }

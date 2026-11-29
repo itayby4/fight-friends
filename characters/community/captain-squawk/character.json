@@ -1,15 +1,16 @@
 {
-  "format": 1,
+  "format": 2,
   "name": "Captain Squawk",
   "author": "Noa",
   "colors": { "body": "#e8222e", "trim": "#1e6bff" },
   "look": { "skin": "dark", "hair": "long", "hairColor": "black", "face": "eyepatch", "headwear": "hat", "outfit": "jacket" },
   "stats": { "speed": 22, "power": 14, "weight": 14, "jump": 24, "reach": 12, "size": 14 },
+  "super": { "name": "BROADSIDE!" },
   "moves": {
     "neutral": {
       "damage": 4, "knockback": 14, "growth": 8, "angle": [90, 30],
       "hitbox": { "x": 18, "y": 26, "w": 22, "h": 14 },
-      "startup": 2, "active": 2, "recovery": 5
+      "startup": 3, "active": 2, "recovery": 5
     },
     "side": {
       "damage": 13, "knockback": 34, "growth": 70, "angle": [85, 50],
@@ -22,9 +23,29 @@
       "startup": 4, "active": 4, "recovery": 10
     },
     "air": {
-      "damage": 9, "knockback": 22, "growth": 40, "angle": [70, 70],
+      "damage": 8, "knockback": 22, "growth": 40, "angle": [70, 70],
       "hitbox": { "x": 14, "y": 14, "w": 30, "h": 28 },
       "startup": 3, "active": 6, "recovery": 8
+    },
+    "down": {
+      "style": "kick", "damage": 5, "knockback": 20, "growth": 26, "angle": [40, 60],
+      "hitbox": { "x": 18, "y": 5, "w": 26, "h": 10 },
+      "startup": 5, "active": 3, "recovery": 13
+    },
+    "dash": {
+      "style": "swing", "damage": 8, "knockback": 28, "growth": 40, "angle": [80, 50],
+      "hitbox": { "x": 20, "y": 22, "w": 28, "h": 18 },
+      "startup": 7, "active": 4, "recovery": 18
+    },
+    "airUp": {
+      "style": "swing", "damage": 5, "knockback": 22, "growth": 32, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 44, "w": 30, "h": 18 },
+      "startup": 4, "active": 4, "recovery": 10
+    },
+    "airDown": {
+      "style": "kick", "damage": 7, "knockback": 20, "growth": 30, "angle": [20, -85],
+      "hitbox": { "x": 4, "y": -2, "w": 22, "h": 16 },
+      "startup": 9, "active": 4, "recovery": 15
     }
   },
   "special": {
@@ -32,6 +53,6 @@
     "damage": 7, "knockback": 24, "growth": 36, "angle": [70, 70],
     "hitbox": { "x": 10, "y": 20, "w": 26, "h": 26 },
     "startup": 8, "active": 12, "recovery": 18,
-    "speed": 64
+    "speed": 58
   }
 }

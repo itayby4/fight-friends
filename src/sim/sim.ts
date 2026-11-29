@@ -4,7 +4,7 @@
 // browser code. The same state and inputs must always give the same result.
 
 import { getMove, moveLength, type CharacterDef, type MoveDef } from './character';
-import { approach, idiv } from './fixed';
+import { approach, FP, idiv } from './fixed';
 import { axis, Btn } from './input';
 import type { StageDef } from './stage';
 import {
@@ -69,6 +69,31 @@ const THROW = {
   ignoreWeight: true,
 };
 
+// Attack chains, the same for everyone.
+/** Most attacks in one chain. */
+export const CHAIN_MAX = 3;
+
+// The super meter, the same for everyone.
+/** The meter is full at this much. Dealing 1% damage adds 10. */
+export const METER_MAX = 1000;
+/** Ticks the whole fight freezes when a super starts. */
+export const SUPER_FREEZE = 24;
+/** Ticks after one button in which the other still makes a super. */
+const SUPER_WINDOW = 3;
+
+// Ledges, the same for everyone.
+/** Most ticks a fighter can hang on a ledge before dropping. */
+export const LEDGE_HANG_MAX = 180;
+/** Ticks after catching a ledge before buttons work. */
+const LEDGE_INPUT_LOCK = 8;
+/** Ticks a fighter cannot be hit after catching a ledge... */
+const LEDGE_INVULN = 30;
+/** ...and how long before a catch gives that safety again. */
+const LEDGE_INVULN_LOCK = 180;
+/** How far from the hands a ledge can be caught. */
+const LEDGE_REACH_X = 10 * FP;
+const LEDGE_REACH_Y = 10 * FP;
+
 /** Upward speed left after letting go of jump early, in units per tick. */
 const JUMP_CUT = 640;
 
@@ -117,6 +142,14 @@ function newFighter(x: number, y: number, facing: number, airJumps: number): Fig
     invuln: 0,
     shield: SHIELD_MAX,
     outTick: -1,
+    connected: false,
+    chainUsed: 0,
+    buffered: 0,
+    meter: 0,
+    superArm: 0,
+    ledge: -1,
+    ledgeUsed: false,
+    ledgeLock: 0,
     prevButtons: 0,
   };
 }
@@ -136,6 +169,7 @@ export function createState(cfg: MatchConfig): SimState {
   return {
     tick: 0,
     hitstop: 0,
+    superFreeze: 0,
     winner: Winner.None,
     fighters: cfg.chars.map((c, i) => {
       const spawn = cfg.stage.spawns[i];
@@ -147,56 +181,32 @@ export function createState(cfg: MatchConfig): SimState {
 
 export function cloneState(s: SimState): SimState {
   return {
-    tick: s.tick,
-    hitstop: s.hitstop,
-    winner: s.winner,
+    ...s,
     fighters: s.fighters.map((f) => ({ ...f })),
     projectiles: s.projectiles.map((p) => ({ ...p })),
   };
 }
 
-/** A 32-bit fingerprint of the whole state. Equal states give equal hashes. */
+/**
+ * A 32-bit fingerprint of the whole state. Equal states give equal hashes.
+ * Every field is included by name, so a new field can never be forgotten.
+ */
 export function hashState(s: SimState): number {
   let h = 0x811c9dc5;
-  const add = (n: number) => {
-    h = Math.imul(h ^ (n | 0), 0x01000193);
+  const add = (n: unknown) => {
+    h = Math.imul(h ^ (Number(n) | 0), 0x01000193);
   };
-  add(s.tick);
-  add(s.hitstop);
-  add(s.winner);
-  for (const f of s.fighters) {
-    add(f.x);
-    add(f.y);
-    add(f.vx);
-    add(f.vy);
-    add(f.facing);
-    add(f.grounded ? 1 : 0);
-    add(f.airJumps);
-    add(f.jumping ? 1 : 0);
-    add(f.fastFall ? 1 : 0);
-    add(f.specialUsed ? 1 : 0);
-    add(f.action);
-    add(f.move);
-    add(f.moveFrame);
-    add(f.hitMask);
-    add(f.timer);
-    add(f.damage);
-    add(f.stocks);
-    add(f.combo);
-    add(f.comboTimer);
-    add(f.invuln);
-    add(f.shield);
-    add(f.outTick);
-    add(f.prevButtons);
-  }
+  const addAll = (o: object) => {
+    for (const key of Object.keys(o).sort()) {
+      const v = (o as Record<string, unknown>)[key];
+      if (typeof v === 'number' || typeof v === 'boolean') add(v);
+    }
+  };
+  addAll(s);
+  add(s.fighters.length);
+  for (const f of s.fighters) addAll(f);
   add(s.projectiles.length);
-  for (const p of s.projectiles) {
-    add(p.owner);
-    add(p.x);
-    add(p.y);
-    add(p.vx);
-    add(p.life);
-  }
+  for (const p of s.projectiles) addAll(p);
   return h >>> 0;
 }
 
@@ -272,13 +282,24 @@ function endMove(f: FighterState): void {
   f.move = MoveSlot.None;
   f.moveFrame = 0;
   f.hitMask = 0;
+  f.connected = false;
+  f.chainUsed = 0;
+  f.superArm = 0;
 }
 
-function startMove(f: FighterState, slot: number, index: number): void {
+/**
+ * Start an attack.
+ * @param chain true when it cancels a move that hit, as the next link of a chain
+ */
+function startMove(f: FighterState, c: CharacterDef, slot: number, index: number, chain = false): void {
   f.action = Action.Attack;
   f.move = slot;
   f.moveFrame = 0;
   f.hitMask = 0;
+  f.connected = false;
+  // A borrowed attack counts as the move it borrows, so it cannot be used twice in a chain.
+  const bit = 1 << (c.rootSlot[slot] ?? slot);
+  f.chainUsed = chain ? f.chainUsed | bit : bit;
   emit('swing', index, f.x, f.y);
 }
 
@@ -287,48 +308,102 @@ function startGrab(f: FighterState, index: number): void {
   f.move = MoveSlot.None;
   f.moveFrame = 0;
   f.hitMask = 0;
+  f.connected = false;
+  f.chainUsed = 0;
   emit('swing', index, f.x, f.y);
 }
 
+/** Start the super: the meter empties and the whole fight freezes for a moment. */
+function startSuper(s: SimState, f: FighterState, c: CharacterDef, index: number, chain: boolean): void {
+  f.meter = 0;
+  f.superArm = 0;
+  startMove(f, c, MoveSlot.Super, index, chain);
+  s.superFreeze = SUPER_FREEZE;
+  emit('super', index, f.x, f.y - idiv(c.bodyH, 2));
+}
+
+/** How fast the current move carries the fighter forward (a dash or a rush), or 0. */
+function dashSpeed(f: FighterState, c: CharacterDef): number {
+  if (f.action !== Action.Attack) return 0;
+  if (f.move === MoveSlot.Special && c.special.kind === 'dash' && isActive(c.special, f.moveFrame)) {
+    return c.special.speed;
+  }
+  if (f.move === MoveSlot.Super && c.superMove.kind === 'rush' && isActive(c.superMove, f.moveFrame)) {
+    return c.superMove.speed;
+  }
+  return 0;
+}
+
+/** How fast the current move carries the fighter upward (a leap or a rocket), or 0. */
+function leapSpeed(f: FighterState, c: CharacterDef): number {
+  if (f.action !== Action.Attack) return 0;
+  if (f.move === MoveSlot.Special && c.special.kind === 'leap' && isActive(c.special, f.moveFrame)) {
+    return c.special.speed;
+  }
+  if (f.move === MoveSlot.Super && c.superMove.kind === 'rocket' && isActive(c.superMove, f.moveFrame)) {
+    return c.superMove.speed;
+  }
+  return 0;
+}
+
 function isDashing(f: FighterState, c: CharacterDef): boolean {
-  return (
-    f.action === Action.Attack &&
-    f.move === MoveSlot.Special &&
-    c.special.kind === 'dash' &&
-    isActive(c.special, f.moveFrame)
-  );
+  return dashSpeed(f, c) > 0;
 }
 
-/** True while a leap special is carrying the fighter upward. */
+/** True while a leap special (or a rocket super) is carrying the fighter upward. */
 function isLeaping(f: FighterState, c: CharacterDef): boolean {
-  return (
-    f.action === Action.Attack &&
-    f.move === MoveSlot.Special &&
-    c.special.kind === 'leap' &&
-    isActive(c.special, f.moveFrame)
-  );
+  return leapSpeed(f, c) > 0;
 }
 
+/** Which attack the buttons ask for, or MoveSlot.None. */
+function chooseMove(f: FighterState, c: CharacterDef, input: number, pressed: number): number {
+  const dir = axis(input);
+  if (pressed & Btn.Special && !f.specialUsed) return MoveSlot.Special;
+  if (!(pressed & Btn.Attack)) return MoveSlot.None;
+  if (f.grounded) {
+    if (input & Btn.Up) return MoveSlot.Up;
+    if (input & Btn.Down) return MoveSlot.Down;
+    // Running flat out: a dash attack.
+    if (dir !== 0 && f.vx * dir >= c.runSpeed) return MoveSlot.Dash;
+    if (dir !== 0) return MoveSlot.Side;
+    return MoveSlot.Neutral;
+  }
+  if (input & Btn.Up) return MoveSlot.AirUp;
+  if (input & Btn.Down) return MoveSlot.AirDown;
+  return MoveSlot.Air;
+}
+
+/**
+ * Start the attack the buttons ask for, if any.
+ * @param chain true when this cancels a move that hit
+ * @returns true if an attack started
+ */
 function tryStartMove(
+  s: SimState,
   f: FighterState,
   c: CharacterDef,
   input: number,
   pressed: number,
   index: number,
-): void {
+  chain = false,
+): boolean {
   const dir = axis(input);
-  if (pressed & Btn.Special && !f.specialUsed) {
+  const both = Btn.Attack | Btn.Special;
+  if (f.meter >= METER_MAX && (pressed & both) === both) {
     if (dir !== 0) f.facing = dir;
-    // A leap takes the fighter into the air, so it always uses up the special.
-    if (!f.grounded || c.special.kind === 'leap') f.specialUsed = true;
-    startMove(f, MoveSlot.Special, index);
-  } else if (pressed & Btn.Attack) {
-    if (dir !== 0) f.facing = dir;
-    if (input & Btn.Up) startMove(f, MoveSlot.Up, index);
-    else if (!f.grounded) startMove(f, MoveSlot.Air, index);
-    else if (dir !== 0) startMove(f, MoveSlot.Side, index);
-    else startMove(f, MoveSlot.Neutral, index);
+    startSuper(s, f, c, index, chain);
+    return true;
   }
+  const slot = chooseMove(f, c, input, pressed);
+  if (slot === MoveSlot.None) return false;
+  if (chain && f.chainUsed & (1 << (c.rootSlot[slot] ?? slot))) return false;
+  if (dir !== 0) f.facing = dir;
+  // A leap takes the fighter into the air, so it always uses up the special.
+  if (slot === MoveSlot.Special && (!f.grounded || c.special.kind === 'leap')) f.specialUsed = true;
+  startMove(f, c, slot, index, chain);
+  // With a full meter, the other button pressed a moment later still makes a super.
+  if (f.meter >= METER_MAX) f.superArm = SUPER_WINDOW;
+  return true;
 }
 
 function freeControl(
@@ -363,15 +438,22 @@ function freeControl(
   }
 }
 
-function attackControl(s: SimState, index: number, c: CharacterDef, input: number): void {
+function attackControl(s: SimState, index: number, c: CharacterDef, input: number, stage: StageDef): void {
   const f = s.fighters[index];
-  if (isDashing(f, c) && c.special.kind === 'dash') {
-    f.vx = f.facing * c.special.speed;
+  const dash = dashSpeed(f, c);
+  const leap = leapSpeed(f, c);
+  if (dash > 0) {
+    f.vx = f.facing * dash;
     f.vy = 0;
-  } else if (isLeaping(f, c) && c.special.kind === 'leap') {
+    // A rush super started on the ground stops at the edge instead of
+    // running off it: it is a ground attack, not a way to fall.
+    if (f.move === MoveSlot.Super && f.grounded && !standsOn(stage, c, f.x + f.vx, f.y)) {
+      f.vx = 0;
+    }
+  } else if (leap > 0) {
     // Up fast, forward a little.
-    f.vx = f.facing * idiv(c.special.speed, 3);
-    f.vy = -c.special.speed;
+    f.vx = f.facing * idiv(leap, 3);
+    f.vy = -leap;
     f.grounded = false;
     f.jumping = false;
   } else if (f.grounded) {
@@ -383,7 +465,7 @@ function attackControl(s: SimState, index: number, c: CharacterDef, input: numbe
   const sp = c.special;
   // Each fighter may have one shot flying at a time, so nobody can fill the
   // screen with tiny rapid shots.
-  const canShoot = !s.projectiles.some((p) => p.owner === index);
+  const canShoot = !s.projectiles.some((p) => p.owner === index && !p.big);
   if (
     canShoot &&
     f.move === MoveSlot.Special &&
@@ -392,16 +474,37 @@ function attackControl(s: SimState, index: number, c: CharacterDef, input: numbe
   ) {
     const x = f.x + f.facing * idiv(c.bodyW + sp.size, 2);
     const y = f.y - idiv(c.bodyH * 6, 10);
-    s.projectiles.push({ owner: index, x, y, vx: f.facing * sp.speed, life: sp.life });
+    s.projectiles.push({ owner: index, x, y, vx: f.facing * sp.speed, life: sp.life, big: false });
+    emit('shoot', index, x, y);
+  }
+  const sup = c.superMove;
+  if (f.move === MoveSlot.Super && sup.kind === 'blast' && f.moveFrame === sup.startup) {
+    const x = f.x + f.facing * idiv(c.bodyW + sup.size, 2);
+    const y = f.y - idiv(c.bodyH, 2);
+    s.projectiles.push({ owner: index, x, y, vx: f.facing * sup.speed, life: sup.life, big: true });
     emit('shoot', index, x, y);
   }
 }
 
+/** True if a fighter with its feet at (x, y) would stand on ground or a platform. */
+function standsOn(stage: StageDef, c: CharacterDef, x: number, y: number): boolean {
+  const half = idiv(c.bodyW, 2);
+  for (const b of stage.solids) {
+    if (y === b.top && x + half > b.left && x - half < b.right) return true;
+  }
+  for (const p of stage.platforms) {
+    if (y === p.y && x >= p.x1 && x <= p.x2) return true;
+  }
+  return false;
+}
+
 function respawn(f: FighterState, c: CharacterDef, stage: StageDef, index: number): void {
   const stocks = f.stocks;
+  const meter = f.meter;
   const fresh = newFighter(stage.spawns[index].x, stage.respawnY, startFacing(index), c.airJumps);
   Object.assign(f, fresh);
   f.stocks = stocks;
+  f.meter = meter;
   f.grounded = false;
   f.invuln = INVULN_TICKS;
 }
@@ -418,12 +521,159 @@ function breakShield(f: FighterState, index: number): void {
   emit('shieldbreak', index, f.x, f.y);
 }
 
+// ---------------------------------------------------------------- ledges
+
+/** A corner a fighter can hang from. `side` is -1 for a left corner, 1 for a right one. */
+export interface Ledge {
+  x: number;
+  y: number;
+  side: number;
+}
+
+const ledgeCache = new WeakMap<StageDef, Ledge[]>();
+
+/** The ledges of a stage: the two top corners of every solid block. */
+export function ledgesOf(stage: StageDef): Ledge[] {
+  let list = ledgeCache.get(stage);
+  if (!list) {
+    list = [];
+    for (const s of stage.solids) {
+      list.push({ x: s.left, y: s.top, side: -1 });
+      list.push({ x: s.right, y: s.top, side: 1 });
+    }
+    ledgeCache.set(stage, list);
+  }
+  return list;
+}
+
+/** Let go of a ledge, without climbing. */
+function leaveLedge(f: FighterState): void {
+  f.action = Action.Free;
+  f.ledge = -1;
+  f.moveFrame = 0;
+  // Ledge safety ends the moment the fighter lets go.
+  if (f.invuln <= LEDGE_INVULN) f.invuln = 0;
+}
+
+function ledgeControl(f: FighterState, c: CharacterDef, stage: StageDef, input: number, pressed: number, index: number): void {
+  const ledge = ledgesOf(stage)[f.ledge];
+  f.moveFrame++;
+  if (!ledge || f.moveFrame >= LEDGE_HANG_MAX) {
+    leaveLedge(f);
+    return;
+  }
+  if (f.moveFrame < LEDGE_INPUT_LOCK) return;
+  const toward = -ledge.side;
+  const dir = axis(pressed);
+  if (pressed & Btn.Jump) {
+    leaveLedge(f);
+    f.vy = -c.jumpVel;
+    f.vx = toward * idiv(c.airSpeed, 2);
+    f.jumping = true;
+    emit('jump', index, f.x, f.y);
+  } else if (pressed & Btn.Up || dir === toward) {
+    // Climb up onto the stage.
+    leaveLedge(f);
+    f.x = ledge.x + toward * (idiv(c.bodyW, 2) + 2 * FP);
+    f.y = ledge.y;
+    f.vx = 0;
+    f.vy = 0;
+    f.grounded = true;
+    f.airJumps = c.airJumps;
+    f.specialUsed = false;
+    emit('land', index, f.x, f.y);
+  } else if (pressed & Btn.Down || dir === -toward) {
+    leaveLedge(f);
+  }
+  void input;
+}
+
+/**
+ * Catch ledges. Decided after everyone has moved, so player order never
+ * matters. A falling fighter who is free to act, or at the end of a move,
+ * catches a ledge near their hands; one who arrives at a taken ledge knocks
+ * the holder off.
+ */
+function catchLedges(s: SimState, cfg: MatchConfig, inputs: readonly number[]): void {
+  const ledges = ledgesOf(cfg.stage);
+  if (ledges.length === 0) return;
+  const holder = new Array<number>(ledges.length).fill(-1);
+  s.fighters.forEach((f, i) => {
+    if (f.action === Action.Ledge && f.ledge >= 0) holder[f.ledge] = i;
+  });
+  const best = new Array<number>(ledges.length).fill(-1);
+  const bestDist = new Array<number>(ledges.length).fill(0);
+  s.fighters.forEach((f, i) => {
+    const c = cfg.chars[i];
+    // Free to act, or in the ending of a move (never while it can still hit).
+    const m = f.action === Action.Attack ? getMove(c, f.move) : null;
+    const ending = m !== null && f.moveFrame >= m.startup + m.active;
+    if ((f.action !== Action.Free && !ending) || f.grounded || f.vy <= 0 || f.ledgeUsed) return;
+    if ((inputs[i] ?? 0) & Btn.Down) return;
+    const half = idiv(c.bodyW, 2);
+    const hands = f.y - idiv(c.bodyH * 3, 4);
+    let pick = -1;
+    let pickDist = 0;
+    ledges.forEach((l, k) => {
+      const dy = Math.abs(hands - l.y);
+      if (dy > LEDGE_REACH_Y) return;
+      const out = (f.x - l.x) * l.side;
+      if (out < 0 || out > half + LEDGE_REACH_X) return;
+      const dist = dy + out;
+      if (pick < 0 || dist < pickDist) {
+        pick = k;
+        pickDist = dist;
+      }
+    });
+    if (pick < 0) return;
+    if (best[pick] < 0 || pickDist < bestDist[pick]) {
+      best[pick] = i;
+      bestDist[pick] = pickDist;
+    }
+  });
+  best.forEach((i, k) => {
+    if (i < 0) return;
+    const l = ledges[k];
+    const old = holder[k];
+    if (old >= 0 && old !== i) {
+      // The newcomer knocks the holder off.
+      const h = s.fighters[old];
+      leaveLedge(h);
+      h.ledgeUsed = true;
+      h.vy = 0;
+      h.vx = l.side * 256;
+    }
+    const f = s.fighters[i];
+    const c = cfg.chars[i];
+    endMove(f);
+    f.action = Action.Ledge;
+    f.ledge = k;
+    f.moveFrame = 0;
+    f.vx = 0;
+    f.vy = 0;
+    f.facing = -l.side;
+    f.x = l.x + l.side * idiv(c.bodyW, 2);
+    f.y = l.y + idiv(c.bodyH * 3, 4);
+    f.jumping = false;
+    f.fastFall = false;
+    f.ledgeUsed = true;
+    if (f.ledgeLock === 0) {
+      f.invuln = Math.max(f.invuln, LEDGE_INVULN);
+      f.ledgeLock = LEDGE_INVULN_LOCK;
+    }
+    emit('ledge', i, l.x, l.y);
+  });
+}
+
 function control(s: SimState, index: number, input: number, cfg: MatchConfig): void {
   const f = s.fighters[index];
   const c = cfg.chars[index];
-  const pressed = input & ~f.prevButtons;
+  // A button pressed during a freeze still counts now.
+  const pressed = (input & ~f.prevButtons) | f.buffered;
+  f.buffered = 0;
 
   if (f.invuln > 0) f.invuln--;
+  if (f.ledgeLock > 0) f.ledgeLock--;
 
   if (f.action === Action.Dead) {
     if (f.stocks > 0) {
@@ -444,6 +694,11 @@ function control(s: SimState, index: number, input: number, cfg: MatchConfig): v
     f.vx -= idiv(f.vx * 3, 100);
     if (f.grounded) f.vx = approach(f.vx, 0, FRICTION);
     if (f.timer <= 0) f.action = Action.Free;
+    return;
+  }
+
+  if (f.action === Action.Ledge) {
+    ledgeControl(f, c, cfg.stage, input, pressed, index);
     return;
   }
 
@@ -496,6 +751,36 @@ function control(s: SimState, index: number, input: number, cfg: MatchConfig): v
   if (f.action === Action.Attack) {
     const m = getMove(c, f.move);
     f.moveFrame++;
+    if (m && f.superArm > 0) {
+      // The second button of a super, a moment after the first.
+      f.superArm--;
+      const other = f.move === MoveSlot.Special ? Btn.Attack : Btn.Special;
+      if (f.meter >= METER_MAX && pressed & other && f.moveFrame <= m.startup && f.move !== MoveSlot.Super) {
+        const wasChain = f.chainUsed !== (1 << (c.rootSlot[f.move] ?? f.move));
+        startSuper(s, f, c, index, wasChain);
+        attackControl(s, index, c, input, cfg.stage);
+        return;
+      }
+    }
+    // Attack chains: once a normal attack really hits, its ending can be
+    // cancelled into a different attack. The special and the super end a chain.
+    const chainable =
+      m !== null &&
+      f.connected &&
+      f.move !== MoveSlot.Special &&
+      f.move !== MoveSlot.Super &&
+      f.moveFrame >= m.startup + m.active &&
+      popcount(f.chainUsed) < CHAIN_MAX;
+    if (chainable && pressed & (Btn.Attack | Btn.Special)) {
+      if (tryStartMove(s, f, c, input, pressed, index, true)) {
+        attackControl(s, index, c, input, cfg.stage);
+        return;
+      }
+    } else if (m && f.connected && f.moveFrame < m.startup + m.active) {
+      // Pressed a little early, while the hit is still out: keep the press
+      // until the chain opens.
+      f.buffered |= pressed & (Btn.Attack | Btn.Special);
+    }
     if (!m || f.moveFrame >= moveLength(m)) endMove(f);
   }
   if (f.action === Action.Free && f.grounded && input & Btn.Shield) {
@@ -508,9 +793,16 @@ function control(s: SimState, index: number, input: number, cfg: MatchConfig): v
     f.moveFrame = 0;
     return;
   }
-  if (f.action === Action.Free) tryStartMove(f, c, input, pressed, index);
+  if (f.action === Action.Free) tryStartMove(s, f, c, input, pressed, index);
   if (f.action === Action.Free) freeControl(f, c, input, pressed, index);
-  else attackControl(s, index, c, input);
+  else attackControl(s, index, c, input, cfg.stage);
+}
+
+/** How many bits are set. */
+function popcount(n: number): number {
+  let count = 0;
+  for (let v = n; v; v &= v - 1) count++;
+  return count;
 }
 
 // --------------------------------------------------------------- physics
@@ -524,6 +816,7 @@ function land(f: FighterState, c: CharacterDef, top: number, index: number): voi
   f.jumping = false;
   f.fastFall = false;
   f.specialUsed = false;
+  f.ledgeUsed = false;
   // An attack started in the air keeps going after landing. If landing cut
   // it short, a move could be priced as slow and still be safe.
 }
@@ -535,7 +828,7 @@ function physics(
   input: number,
   index: number,
 ): void {
-  if (f.action === Action.Dead) return;
+  if (f.action === Action.Dead || f.action === Action.Ledge) return;
   const half = idiv(c.bodyW, 2);
 
   // Sideways movement, then get pushed out of solid blocks.
@@ -691,6 +984,11 @@ export function applyHit(v: FighterState, vc: CharacterDef, hit: Hit): void {
   v.move = MoveSlot.None;
   v.moveFrame = 0;
   v.hitMask = 0;
+  v.connected = false;
+  v.chainUsed = 0;
+  v.superArm = 0;
+  v.ledge = -1;
+  v.ledgeUsed = false;
   v.fastFall = false;
   v.jumping = false;
   v.specialUsed = false;
@@ -723,7 +1021,7 @@ function moveProjectiles(s: SimState, cfg: MatchConfig): void {
 
 function resolveHits(s: SimState, cfg: MatchConfig): void {
   // Collect every hit first, then apply them, so player order never matters.
-  const hits: { attacker: number; victim: number; hit: Hit; x: number; y: number; grab?: boolean }[] = [];
+  const hits: { attacker: number; victim: number; hit: Hit; x: number; y: number; grab?: boolean; melee?: boolean }[] = [];
   const n = s.fighters.length;
 
   // Grabs: they catch one fighter, even behind a shield. The nearest one wins.
@@ -763,9 +1061,12 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
       const target = hurtbox(v, cfg.chars[j]);
       if (!overlaps(box, target)) continue;
       a.hitMask |= 1 << j;
+      // A super is the same for everyone: it ignores power and weight.
+      const isSuper = a.move === MoveSlot.Super;
       hits.push({
         attacker: i,
         victim: j,
+        melee: true,
         // The middle of where the two boxes overlap.
         x: idiv(Math.max(box.left, target.left) + Math.min(box.right, target.right), 2),
         y: idiv(Math.max(box.top, target.top) + Math.min(box.bottom, target.bottom), 2),
@@ -775,7 +1076,8 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
           kbGrowth: m.kbGrowth,
           dirX: m.dirX * a.facing,
           dirY: m.dirY,
-          powerMult: ac.powerMult,
+          powerMult: isSuper ? 100 : ac.powerMult,
+          ignoreWeight: isSuper,
         },
       });
     }
@@ -783,8 +1085,9 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
 
   // Shots: each hits the first fighter it touches, then is gone.
   for (const p of s.projectiles) {
-    const sp = cfg.chars[p.owner].special;
-    if (sp.kind !== 'projectile') continue;
+    const owner = cfg.chars[p.owner];
+    const sp = p.big ? owner.superMove : owner.special;
+    if (sp.kind !== 'projectile' && sp.kind !== 'blast') continue;
     for (let victim = 0; victim < n && p.life > 0; victim++) {
       const v = s.fighters[victim];
       if (victim === p.owner || !canBeHit(v)) continue;
@@ -801,7 +1104,8 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
           kbGrowth: sp.kbGrowth,
           dirX: sp.dirX * (p.vx < 0 ? -1 : 1),
           dirY: sp.dirY,
-          powerMult: cfg.chars[p.owner].powerMult,
+          powerMult: p.big ? 100 : owner.powerMult,
+          ignoreWeight: p.big,
         },
       });
     }
@@ -818,6 +1122,14 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
       const before = v.damage;
       applyHit(v, cfg.chars[h.victim], h.hit);
       const dealt = v.damage - before;
+      const a = s.fighters[h.attacker];
+      // A melee hit that really landed opens an attack chain.
+      if (h.melee && a.action === Action.Attack) a.connected = true;
+      // The meter fills from damage dealt, and slower from damage taken.
+      if (!(h.melee && a.move === MoveSlot.Super) && !(h.hit.ignoreWeight && !h.grab)) {
+        a.meter = Math.min(METER_MAX, a.meter + dealt);
+      }
+      v.meter = Math.min(METER_MAX, v.meter + idiv(dealt, 2));
       emit('hit', h.victim, h.x, h.y, dealt, h.attacker);
       // A short freeze makes a hit feel heavy. Bigger hits freeze longer.
       s.hitstop = Math.max(s.hitstop, Math.min(10, 2 + idiv(dealt, 30)));
@@ -833,6 +1145,8 @@ function checkKnockouts(s: SimState, cfg: MatchConfig): void {
     if (f.x < blast.left || f.x > blast.right || f.y < blast.top || f.y > blast.bottom) {
       emit('ko', i, f.x, f.y);
       f.stocks--;
+      f.meter = idiv(f.meter, 2);
+      f.ledge = -1;
       f.action = Action.Dead;
       f.timer = RESPAWN_TICKS;
       f.move = MoveSlot.None;
@@ -906,15 +1220,30 @@ export function step(
 ): void {
   if (s.winner !== Winner.None) return;
   s.tick++;
-  if (s.hitstop > 0) {
-    // Frozen after a hit. Buttons pressed now still count when it ends.
-    s.hitstop--;
+  if (s.superFreeze > 0 || s.hitstop > 0) {
+    // Frozen after a hit or for a super. Buttons pressed now still count
+    // when it ends.
+    for (let i = 0; i < s.fighters.length; i++) {
+      const f = s.fighters[i];
+      f.buffered |= (inputs[i] ?? 0) & ~f.prevButtons & (Btn.Attack | Btn.Special);
+    }
+    if (s.superFreeze > 0) {
+      s.superFreeze--;
+      // Stun keeps running out during a super freeze, so the freeze itself
+      // never gives a free hit.
+      for (const f of s.fighters) {
+        if (f.action === Action.Hitstun && --f.timer <= 0) f.action = Action.Free;
+      }
+    } else {
+      s.hitstop--;
+    }
     return;
   }
   sink = events ?? null;
   const n = s.fighters.length;
   for (let i = 0; i < n; i++) control(s, i, inputs[i] ?? 0, cfg);
   for (let i = 0; i < n; i++) physics(s.fighters[i], cfg.chars[i], cfg.stage, inputs[i] ?? 0, i);
+  catchLedges(s, cfg, inputs);
   separate(s, cfg);
   moveProjectiles(s, cfg);
   resolveHits(s, cfg);

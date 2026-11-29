@@ -57,8 +57,15 @@ function burst(
   }
 }
 
-/** React to this tick's events. `colors` holds each player's trim colour. */
-export function addEffects(events: readonly SimEvent[], colors: readonly string[]): void {
+/**
+ * React to this tick's events. `colors` holds each player's trim colour, and
+ * `superNames` what each player's super is called.
+ */
+export function addEffects(
+  events: readonly SimEvent[],
+  colors: readonly string[],
+  superNames: readonly string[] = [],
+): void {
   for (const e of events) {
     const x = toPx(e.x);
     const y = toPx(e.y);
@@ -86,6 +93,13 @@ export function addEffects(events: readonly SimEvent[], colors: readonly string[
       burst(x, y, 4, 1.2, ['#b9a7d6', '#d5dde5'], 0, 12);
     } else if (e.type === 'land') {
       burst(x, y, 6, 1.5, ['#b9a7d6', '#d5dde5'], 0, 14);
+    } else if (e.type === 'super') {
+      burst(x, y, 40, 5, ['#ffffff', '#ffd43b', colors[e.player]], 0, 30);
+      shake = Math.max(shake, 5);
+      const px = Math.max(90, Math.min(550, x));
+      popups.push({ x: px, y: Math.max(40, y - 40), text: `${superNames[e.player] ?? 'SUPER'}!`, color: colors[e.player], life: 70 });
+    } else if (e.type === 'ledge') {
+      burst(x, y, 4, 1, ['#d5dde5'], 0, 10);
     } else if (e.type === 'dodge') {
       burst(x, y - 10, 5, 1.5, ['#d5dde5'], 0, 12);
     }
@@ -148,7 +162,8 @@ export function drawEffects(ctx: CanvasRenderingContext2D): void {
   ctx.textBaseline = 'middle';
   for (const p of popups) {
     const big = p.text === 'KO!';
-    ctx.font = (big ? 'bold 30px' : 'bold 14px') + ' "Courier New", monospace';
+    const loud = big || p.life > 40 && p.text.endsWith('!') && p.text.length > 6;
+    ctx.font = (big ? 'bold 30px' : loud ? 'bold 18px' : 'bold 14px') + ' "Courier New", monospace';
     const x = Math.round(p.x);
     const y = Math.round(p.y);
     ctx.fillStyle = '#1a1423';
