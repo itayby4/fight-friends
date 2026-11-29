@@ -98,6 +98,14 @@ export function addEffects(
       shake = Math.max(shake, 5);
       const px = Math.max(90, Math.min(550, x));
       popups.push({ x: px, y: Math.max(40, y - 40), text: `${superNames[e.player] ?? 'SUPER'}!`, color: colors[e.player], life: 70 });
+    } else if (e.type === 'boom') {
+      burst(x, y, 50, 6, ['#ffffff', '#ffd43b', '#ff922b', '#c92a2a', '#495057'], 0.08, 40);
+      shake = Math.max(shake, 9);
+      popups.push({ x, y: y - 20, text: 'BOOM!', color: '#ff922b', life: 50 });
+    } else if (e.type === 'item') {
+      burst(x, y - 6, 10, 2, ['#ffffff', '#ffd43b'], 0, 16);
+      const text = e.power === 0 ? '+FOOD' : e.power === 1 ? 'BAT!' : 'BOMB!';
+      popups.push({ x, y: y - 26, text, color: '#ffd43b', life: 40 });
     } else if (e.type === 'ledge') {
       burst(x, y, 4, 1, ['#d5dde5'], 0, 10);
     } else if (e.type === 'dodge') {

@@ -34,9 +34,9 @@ export function clearCombos(): void {
   combos.length = 0;
 }
 
-/** Who landed a hit. Events carry it from version 2 of the fight; before that, it is the other fighter. */
+/** Who landed a hit, or -1 when nobody did (an item going off by itself). */
 function attackerOf(e: SimEvent): number {
-  return e.attacker ?? 1 - e.player;
+  return e.attacker ?? -1;
 }
 
 /** Update the counters after one tick of the fight. */
@@ -44,6 +44,8 @@ export function trackCombos(events: readonly SimEvent[], s: SimState): void {
   for (const e of events) {
     if (e.type !== 'hit') continue;
     const attacker = attackerOf(e);
+    // A bomb that hurts its own thrower, or a hit with nobody to credit.
+    if (attacker === e.player || attacker < 0 || attacker >= s.fighters.length) continue;
     let combo = combos.find((c) => c.victim === e.player && c.linger < 0);
     if (!combo || combo.attacker !== attacker) {
       if (combo) combo.linger = LINGER;

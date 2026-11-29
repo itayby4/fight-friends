@@ -3,7 +3,7 @@
 // Rules for this file: whole numbers only, no randomness, no clock, no
 // browser code. The same state and inputs must always give the same result.
 
-import { getMove, moveLength, type CharacterDef, type MoveDef } from './character';
+import { getMove, moveLength, TOSS_MOVE, type CharacterDef, type MoveDef } from './character';
 import { approach, FP, idiv } from './fixed';
 import { axis, Btn } from './input';
 import type { StageDef } from './stage';
@@ -12,6 +12,7 @@ import {
   MoveSlot,
   Winner,
   type FighterState,
+  type Item,
   type Rect,
   type SimEvent,
   type SimState,
@@ -21,6 +22,10 @@ export interface MatchConfig {
   stage: StageDef;
   /** One character per player. */
   chars: CharacterDef[];
+  /** Items drop into the fight. The fairness tools always play without. */
+  items?: boolean;
+  /** Starts the fight's random numbers (for item drops). The same seed gives the same drops. */
+  seed?: number;
 }
 
 export const STOCKS = 3;
@@ -150,6 +155,8 @@ function newFighter(x: number, y: number, facing: number, airJumps: number): Fig
     ledge: -1,
     ledgeUsed: false,
     ledgeLock: 0,
+    bat: 0,
+    bomb: 0,
     prevButtons: 0,
   };
 }
@@ -176,6 +183,9 @@ export function createState(cfg: MatchConfig): SimState {
       return newFighter(spawn.x, spawn.y, startFacing(i), c.airJumps);
     }),
     projectiles: [],
+    rng: (cfg.seed ?? 1) >>> 0 || 1,
+    itemTimer: ITEM_FIRST,
+    items: [],
   };
 }
 
@@ -184,6 +194,7 @@ export function cloneState(s: SimState): SimState {
     ...s,
     fighters: s.fighters.map((f) => ({ ...f })),
     projectiles: s.projectiles.map((p) => ({ ...p })),
+    items: s.items.map((it) => ({ ...it })),
   };
 }
 
@@ -207,6 +218,8 @@ export function hashState(s: SimState): number {
   for (const f of s.fighters) addAll(f);
   add(s.projectiles.length);
   for (const p of s.projectiles) addAll(p);
+  add(s.items.length);
+  for (const it of s.items) addAll(it);
   return h >>> 0;
 }
 
@@ -360,6 +373,9 @@ function chooseMove(f: FighterState, c: CharacterDef, input: number, pressed: nu
   const dir = axis(input);
   if (pressed & Btn.Special && !f.specialUsed) return MoveSlot.Special;
   if (!(pressed & Btn.Attack)) return MoveSlot.None;
+  // Holding a bomb: attack throws it. Holding a bat: ground attacks swing it.
+  if (f.bomb > 0) return MoveSlot.Toss;
+  if (f.bat > 0 && f.grounded && !(input & Btn.Up)) return MoveSlot.Bat;
   if (f.grounded) {
     if (input & Btn.Up) return MoveSlot.Up;
     if (input & Btn.Down) return MoveSlot.Down;
@@ -400,6 +416,7 @@ function tryStartMove(
   if (dir !== 0) f.facing = dir;
   // A leap takes the fighter into the air, so it always uses up the special.
   if (slot === MoveSlot.Special && (!f.grounded || c.special.kind === 'leap')) f.specialUsed = true;
+  if (slot === MoveSlot.Bat) f.bat--;
   startMove(f, c, slot, index, chain);
   // With a full meter, the other button pressed a moment later still makes a super.
   if (f.meter >= METER_MAX) f.superArm = SUPER_WINDOW;
@@ -476,6 +493,21 @@ function attackControl(s: SimState, index: number, c: CharacterDef, input: numbe
     const y = f.y - idiv(c.bodyH * 6, 10);
     s.projectiles.push({ owner: index, x, y, vx: f.facing * sp.speed, life: sp.life, big: false });
     emit('shoot', index, x, y);
+  }
+  if (f.move === MoveSlot.Toss && f.moveFrame === TOSS_MOVE.startup && f.bomb > 0) {
+    s.items.push({
+      kind: ItemKind.Bomb,
+      x: f.x + f.facing * idiv(c.bodyW, 2),
+      y: f.y - idiv(c.bodyH * 7, 10),
+      vx: f.facing * TOSS_SPEED,
+      vy: -TOSS_LIFT,
+      grounded: false,
+      fuse: f.bomb,
+      owner: index,
+      safe: TOSS_SAFE,
+    });
+    f.bomb = 0;
+    emit('shoot', index, f.x, f.y);
   }
   const sup = c.superMove;
   if (f.move === MoveSlot.Super && sup.kind === 'blast' && f.moveFrame === sup.startup) {
@@ -769,6 +801,8 @@ function control(s: SimState, index: number, input: number, cfg: MatchConfig): v
       f.connected &&
       f.move !== MoveSlot.Special &&
       f.move !== MoveSlot.Super &&
+      f.move !== MoveSlot.Bat &&
+      f.move !== MoveSlot.Toss &&
       f.moveFrame >= m.startup + m.active &&
       popcount(f.chainUsed) < CHAIN_MAX;
     if (chainable && pressed & (Btn.Attack | Btn.Special)) {
@@ -1063,6 +1097,7 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
       a.hitMask |= 1 << j;
       // A super is the same for everyone: it ignores power and weight.
       const isSuper = a.move === MoveSlot.Super;
+      const isItem = a.move === MoveSlot.Bat;
       hits.push({
         attacker: i,
         victim: j,
@@ -1076,7 +1111,7 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
           kbGrowth: m.kbGrowth,
           dirX: m.dirX * a.facing,
           dirY: m.dirY,
-          powerMult: isSuper ? 100 : ac.powerMult,
+          powerMult: isSuper || isItem ? 100 : ac.powerMult,
           ignoreWeight: isSuper,
         },
       });
@@ -1121,6 +1156,7 @@ function resolveHits(s: SimState, cfg: MatchConfig): void {
     } else {
       const before = v.damage;
       applyHit(v, cfg.chars[h.victim], h.hit);
+      dropHeld(s, v, cfg.chars[h.victim]);
       const dealt = v.damage - before;
       const a = s.fighters[h.attacker];
       // A melee hit that really landed opens an attack chain.
@@ -1147,6 +1183,8 @@ function checkKnockouts(s: SimState, cfg: MatchConfig): void {
       f.stocks--;
       f.meter = idiv(f.meter, 2);
       f.ledge = -1;
+      f.bat = 0;
+      f.bomb = 0;
       f.action = Action.Dead;
       f.timer = RESPAWN_TICKS;
       f.move = MoveSlot.None;
@@ -1205,6 +1243,200 @@ export function placings(s: SimState): number[] {
   return places;
 }
 
+// ----------------------------------------------------------------- items
+
+/** The kinds of item. */
+export const ItemKind = {
+  /** Heals FOOD_HEAL damage when picked up. */
+  Food: 0,
+  /** The next BAT_SWINGS ground attacks are a big bat swing. */
+  Bat: 1,
+  /** Held, then thrown with attack. Explodes on contact or when its fuse runs out. */
+  Bomb: 2,
+} as const;
+
+/** Ticks before the first item drops. */
+const ITEM_FIRST = 480;
+/** Ticks between drops: this, plus up to ITEM_EVERY_EXTRA more. */
+const ITEM_EVERY = 600;
+const ITEM_EVERY_EXTRA = 300;
+/** Most items lying around at once. */
+const MAX_ITEMS = 2;
+/** Damage healed by food, in tenths of a percent. */
+export const FOOD_HEAL = 150;
+/** Swings a bat gives. */
+export const BAT_SWINGS = 3;
+/** Ticks before a bomb explodes by itself, from when it drops. */
+export const BOMB_FUSE = 300;
+/** Speed of a thrown bomb, forward and up, in units per tick. */
+const TOSS_SPEED = 6 * FP;
+const TOSS_LIFT = FP;
+/** Ticks a thrown bomb cannot hurt the one who threw it. */
+const TOSS_SAFE = 12;
+const ITEM_GRAVITY = 40;
+const ITEM_MAX_FALL = 1500;
+/** The size of an item's box, in units. */
+export const ITEM_SIZE = 14 * FP;
+/** How far an explosion reaches from its middle, in units. */
+const BLAST_RADIUS = 26 * FP;
+/** An explosion: the same for everyone. */
+const BLAST = { damage: 140, kbBase: 1280, kbGrowth: 1536, powerMult: 100 };
+
+/** A random number from the fight's own generator (xorshift). Same seed, same numbers. */
+function nextRandom(s: SimState): number {
+  let x = s.rng;
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+  s.rng = x >>> 0;
+  return s.rng;
+}
+
+function itemBox(it: Item): Rect {
+  const half = idiv(ITEM_SIZE, 2);
+  return { left: it.x - half, right: it.x + half, top: it.y - ITEM_SIZE, bottom: it.y };
+}
+
+/** Drop a new item at a random spot above the ground. */
+function spawnItem(s: SimState, cfg: MatchConfig): void {
+  const solids = cfg.stage.solids;
+  if (solids.length === 0) return;
+  const ground = solids[nextRandom(s) % solids.length];
+  const margin = 20 * FP;
+  const width = Math.max(1, ground.right - ground.left - 2 * margin);
+  const x = ground.left + margin + (nextRandom(s) % width);
+  const kind = nextRandom(s) % 3;
+  s.items.push({ kind, x, y: -20 * FP, vx: 0, vy: 0, grounded: false, fuse: BOMB_FUSE, owner: -1, safe: 0 });
+}
+
+/** An explosion: hits everyone close enough, shields block it. */
+function explode(s: SimState, cfg: MatchConfig, x: number, y: number, owner: number): void {
+  emit('boom', owner, x, y);
+  s.fighters.forEach((v, i) => {
+    if (!canBeHit(v)) return;
+    const c = cfg.chars[i];
+    const cx = v.x;
+    const cy = v.y - idiv(c.bodyH, 2);
+    const dx = cx - x;
+    const dy = cy - y;
+    // Close enough: compare squared distances in pixels, to stay in whole numbers.
+    const px = idiv(dx, FP);
+    const py = idiv(dy, FP);
+    const reach = idiv(BLAST_RADIUS, FP) + idiv(c.bodyW, 2 * FP);
+    if (px * px + py * py > reach * reach) return;
+    const hit: Hit = { ...BLAST, dirX: dx >= 0 ? 70 : -70, dirY: -70 };
+    if (isShielding(v)) {
+      blockHit(v, hit, i);
+      emit('block', i, cx, cy, 0, owner >= 0 ? owner : undefined);
+    } else {
+      const before = v.damage;
+      applyHit(v, c, hit);
+      dropHeld(s, v, c);
+      emit('hit', i, cx, cy, v.damage - before, owner >= 0 && owner !== i ? owner : undefined);
+    }
+    s.hitstop = Math.max(s.hitstop, 8);
+  });
+}
+
+/** A fighter who is hit or knocked out lets go of a bomb (still lit) and loses a bat. */
+function dropHeld(s: SimState, f: FighterState, c: CharacterDef): void {
+  if (f.bomb > 0) {
+    s.items.push({
+      kind: ItemKind.Bomb,
+      x: f.x,
+      y: f.y - idiv(c.bodyH, 2),
+      vx: 0,
+      vy: 0,
+      grounded: false,
+      fuse: f.bomb,
+      owner: -1,
+      safe: 0,
+    });
+    f.bomb = 0;
+  }
+}
+
+/** Items: drops, falling, fuses, thrown bombs and pickups. */
+function updateItems(s: SimState, cfg: MatchConfig): void {
+  if (cfg.items) {
+    s.itemTimer--;
+    if (s.itemTimer <= 0) {
+      if (s.items.length < MAX_ITEMS) spawnItem(s, cfg);
+      s.itemTimer = ITEM_EVERY + (nextRandom(s) % ITEM_EVERY_EXTRA);
+    }
+  }
+  // Fighters holding a bomb: its fuse keeps burning.
+  s.fighters.forEach((f, i) => {
+    if (f.bomb > 0 && f.action !== Action.Dead && --f.bomb === 0) {
+      explode(s, cfg, f.x, f.y - idiv(cfg.chars[i].bodyH, 2), i);
+    }
+  });
+  const blast = cfg.stage.blast;
+  const keep: Item[] = [];
+  for (const it of s.items) {
+    if (it.safe > 0) it.safe--;
+    if (!it.grounded) {
+      it.vy = Math.min(ITEM_MAX_FALL, it.vy + ITEM_GRAVITY);
+      const prevY = it.y;
+      it.x += it.vx;
+      it.y += it.vy;
+      if (it.vy >= 0) {
+        let top: number | null = null;
+        for (const b of cfg.stage.solids) {
+          if (prevY <= b.top && it.y >= b.top && it.x > b.left && it.x < b.right && (top === null || b.top < top)) top = b.top;
+        }
+        for (const p of cfg.stage.platforms) {
+          if (prevY <= p.y && it.y >= p.y && it.x >= p.x1 && it.x <= p.x2 && (top === null || p.y < top)) top = p.y;
+        }
+        if (top !== null) {
+          it.y = top;
+          it.vx = 0;
+          it.vy = 0;
+          it.grounded = true;
+        }
+      }
+    }
+    if (it.x < blast.left || it.x > blast.right || it.y > blast.bottom) continue;
+    if (it.kind === ItemKind.Bomb) {
+      it.fuse--;
+      let boom = it.fuse <= 0;
+      // A thrown bomb goes off when it touches someone.
+      if (!boom && it.owner >= 0 && !it.grounded) {
+        const box = itemBox(it);
+        boom = s.fighters.some(
+          (f, i) => canBeHit(f) && !(i === it.owner && it.safe > 0) && overlaps(box, hurtbox(f, cfg.chars[i])),
+        );
+      }
+      if (boom) {
+        explode(s, cfg, it.x, it.y - idiv(ITEM_SIZE, 2), it.owner);
+        continue;
+      }
+    }
+    // Pick up: walk into an item lying on the ground with empty hands.
+    if (it.grounded) {
+      const box = itemBox(it);
+      const taker = s.fighters.findIndex(
+        (f, i) =>
+          f.action === Action.Free &&
+          f.grounded &&
+          f.bat === 0 &&
+          f.bomb === 0 &&
+          overlaps(box, hurtbox(f, cfg.chars[i])),
+      );
+      if (taker >= 0) {
+        const f = s.fighters[taker];
+        if (it.kind === ItemKind.Food) f.damage = Math.max(0, f.damage - FOOD_HEAL);
+        else if (it.kind === ItemKind.Bat) f.bat = BAT_SWINGS;
+        else f.bomb = Math.max(1, it.fuse);
+        emit('item', taker, it.x, it.y, it.kind);
+        continue;
+      }
+    }
+    keep.push(it);
+  }
+  s.items = keep;
+}
+
 // ------------------------------------------------------------------ step
 
 /**
@@ -1246,6 +1478,7 @@ export function step(
   catchLedges(s, cfg, inputs);
   separate(s, cfg);
   moveProjectiles(s, cfg);
+  updateItems(s, cfg);
   resolveHits(s, cfg);
   checkKnockouts(s, cfg);
   for (let i = 0; i < n; i++) s.fighters[i].prevButtons = inputs[i] ?? 0;

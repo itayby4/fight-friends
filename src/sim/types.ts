@@ -30,6 +30,10 @@ export const MoveSlot = {
   AirDown: 9,
   /** The super move, when the meter is full. */
   Super: 10,
+  /** A swing of a bat item. */
+  Bat: 11,
+  /** Throwing a bomb item. */
+  Toss: 12,
 } as const;
 
 /**
@@ -93,7 +97,28 @@ export interface FighterState {
   ledgeUsed: boolean;
   /** Ticks before a ledge catch makes the fighter safe from hits again. */
   ledgeLock: number;
+  /** Bat swings left, or 0. */
+  bat: number;
+  /** The fuse of a bomb being held, in ticks, or 0 for none. */
+  bomb: number;
   prevButtons: number;
+}
+
+/** An item lying on the stage or flying through the air. */
+export interface Item {
+  /** See ItemKind in sim.ts. */
+  kind: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  grounded: boolean;
+  /** Ticks left before a bomb explodes. */
+  fuse: number;
+  /** Who threw it, or -1. */
+  owner: number;
+  /** Ticks left in which a thrown bomb cannot hurt its thrower. */
+  safe: number;
 }
 
 export interface Projectile {
@@ -123,6 +148,8 @@ export interface SimEvent {
     | 'dodge'
     | 'super'
     | 'ledge'
+    | 'item'
+    | 'boom'
     | 'end';
   /** The player it happened to (the victim for a hit). */
   player: number;
@@ -144,6 +171,11 @@ export interface SimState {
   winner: number;
   fighters: FighterState[];
   projectiles: Projectile[];
+  /** The fight's own random number, for item drops. Whole number, never 0. */
+  rng: number;
+  /** Ticks until the next item drop. */
+  itemTimer: number;
+  items: Item[];
 }
 
 export interface Rect {

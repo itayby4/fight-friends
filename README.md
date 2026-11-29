@@ -28,6 +28,10 @@ move cost formula has a known problem (see "Open problem" in
   the same kind of special; each character only names theirs.
 - **Ledges.** Fall next to the edge of the stage to hang on, then climb up
   or jump back.
+- **Items (on or off).** Food heals, a nail bat gives three big swings, and
+  a bomb can be thrown (or blows up in your hands). Drops come from the
+  fight's own random numbers, so replays and online play stay exact. The
+  balance checks always play without items.
 - **Smooth puppet animation.** Fighters breathe, run, wind up, snap, squash,
   stretch and tumble. Stages have pixel art backgrounds.
 - **Make a character** in the game: pick the look, move the stat sliders,
@@ -105,6 +109,7 @@ On the title screen:
 | A / D, Left / Right | Pick each player's fighter |
 | W / S | Pick the stage |
 | P | Player 2 is a person, or the computer (easy, normal, hard) |
+| T | Items on or off |
 | I | How to play |
 | C | Make a character |
 | O | Play online |

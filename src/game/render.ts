@@ -18,6 +18,7 @@ import { Action, Winner, type FighterState, type Rect, type SimState } from '../
 import { animate, drawSmear } from './animator';
 import { visibleCombos } from './combocounter';
 import { drawEffects, shakeOffset } from './effects';
+import { drawHeld, drawItems } from './items';
 import { drawFighterArt } from './puppet';
 import { idlePose } from './sprites';
 import type { StageInfo } from './stages';
@@ -302,6 +303,7 @@ function drawFighter(
   const y = f.y / FP;
   drawFighterArt(ctx, c, pose, x, y, f.facing, flash);
   ctx.restore();
+  drawHeld(ctx, f, c, pose, x, y, tick);
   drawSmear(ctx, index, x, y, f.facing);
 
   if (f.action === Action.Shield) drawShield(ctx, f, c);
@@ -451,6 +453,7 @@ export function drawMatch(
   }
   for (let i = 0; i < s.fighters.length; i++) drawFighter(ctx, s, i, cfg.chars[i], clock);
   drawProjectiles(ctx, s, cfg);
+  drawItems(ctx, s);
   drawEffects(ctx);
   if (debug) drawDebug(ctx, s, cfg);
   ctx.restore();
@@ -594,6 +597,7 @@ export function drawTitle(
   rejectedCount: number,
   notice: string,
   cpuLabel: string,
+  items = false,
 ): void {
   drawBackground(ctx, stage);
   const bounce = Math.floor(frame / 20) % 2;
@@ -608,6 +612,7 @@ export function drawTitle(
   label(ctx, 'VS', SCREEN_W / 2, 168, 20, '#ffffff');
 
   label(ctx, `STAGE: < ${stage.def.name.toUpperCase()} >  W / S`, 200, 262, 9, '#ffffff');
+  label(ctx, `ITEMS: ${items ? 'ON' : 'OFF'}  (${isTouch ? 'ITEMS' : 'T'})`, SCREEN_W / 2, 270, 8, items ? '#ffd43b' : '#b9a7d6');
   const help = '#b9a7d6';
   if (isTouch) {
     label(ctx, 'LEFT / RIGHT: YOUR FIGHTER    UP / DOWN: STAGE', SCREEN_W / 2, 282, 9, help);

@@ -426,6 +426,26 @@ export const SUPER_MOVES: Record<SpecialSpec['template'], SuperDef> = {
   },
 };
 
+/** A swing of a bat item: the same for everyone, whatever their stats. */
+export const BAT_MOVE: MoveDef = buildMove(
+  {
+    damage: 12, knockback: 38, growth: 70, angle: [80, 45],
+    hitbox: { x: 26, y: 24, w: 34, h: 24 },
+    startup: 9, active: 4, recovery: 18,
+  },
+  100,
+);
+
+/** Throwing a bomb item. It has no hitbox of its own: the bomb does the hitting. */
+export const TOSS_MOVE: MoveDef = buildMove(
+  {
+    damage: 1, knockback: 0, growth: 0, angle: [1, 0],
+    hitbox: { x: 0, y: 0, w: 0, h: 0 },
+    startup: 6, active: 1, recovery: 14,
+  },
+  100,
+);
+
 /** Check a character file and build the character. Throws CharacterError. */
 export function loadCharacter(raw: unknown): CharacterDef {
   const o = asObj(raw, 'character');
@@ -474,6 +494,8 @@ export function loadCharacter(raw: unknown): CharacterDef {
   }
   rootSlot[MoveSlot.Special] = MoveSlot.Special;
   rootSlot[MoveSlot.Super] = MoveSlot.Super;
+  rootSlot[MoveSlot.Bat] = MoveSlot.Bat;
+  rootSlot[MoveSlot.Toss] = MoveSlot.Toss;
   const specialSpec = readSpecialSpec(o.special);
   let superName = DEFAULT_SUPER_NAMES[specialSpec.template];
   if (o.super !== undefined) {
@@ -566,6 +588,10 @@ export function getMove(c: CharacterDef, slot: number): MoveDef | null {
       return c.special;
     case MoveSlot.Super:
       return c.superMove;
+    case MoveSlot.Bat:
+      return BAT_MOVE;
+    case MoveSlot.Toss:
+      return TOSS_MOVE;
     default:
       return null;
   }

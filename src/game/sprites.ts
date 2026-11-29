@@ -325,6 +325,8 @@ type Style = AttackStyle | 'throw';
 
 /** How an attack looks: the author's choice, or a guess from its hitbox. */
 function styleOf(c: CharacterDef, slot: number, m: MoveDef, g: Geometry): Style {
+  if (slot === MoveSlot.Bat) return 'swing';
+  if (slot === MoveSlot.Toss) return 'throw';
   if (slot === MoveSlot.Super) {
     const kind = c.superMove.kind;
     return kind === 'rocket' ? 'uppercut' : kind === 'rush' ? 'headbutt' : 'throw';

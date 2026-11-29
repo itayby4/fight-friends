@@ -46,6 +46,8 @@ ctx.imageSmoothingEnabled = false;
 /** Which fighter each player has picked, as a position in the roster. */
 const picks = [0, Math.min(1, roster.length - 1)];
 let stagePick = 0;
+/** Items drop into local matches when on. */
+let itemsOn = false;
 let cfg: MatchConfig = makeConfig();
 let stage: StageInfo = stages[0];
 let state: SimState | null = null;
@@ -76,7 +78,13 @@ let cpu: ((s: SimState) => number) | null = null;
 let demoCpu: ((s: SimState) => number) | null = null;
 
 function makeConfig(): MatchConfig {
-  return { stage: stages[stagePick].def, chars: [roster[picks[0]], roster[picks[1]]] };
+  return {
+    stage: stages[stagePick].def,
+    chars: [roster[picks[0]], roster[picks[1]]],
+    items: itemsOn,
+    // A new seed for every match; a replay reuses the same config, so the same drops.
+    seed: (Date.now() & 0x7fffffff) | 1,
+  };
 }
 
 function changePick(player: number, direction: number): void {
@@ -193,7 +201,11 @@ window.addEventListener('keydown', (e) => {
       cpuLevel = (cpuLevel + 1) % CPU_LEVELS.length;
       playMenuMove();
     } else if (e.code === 'KeyC') openCreator();
-    else if (e.code === 'KeyO') openOnline(roster[picks[0]], stagePick);
+    else if (e.code === 'KeyO') openOnline(roster[picks[0]], stagePick, itemsOn);
+    else if (e.code === 'KeyT') {
+      itemsOn = !itemsOn;
+      playMenuMove();
+    }
     else if (e.code === 'Enter') startMatch();
   } else if (e.code === 'KeyR' && state.winner !== Winner.None && !online) {
     // Watch the match again from the start.
@@ -261,7 +273,7 @@ function draw(): void {
     drawHelp(ctx, stages[stagePick]);
   } else {
     const chosen = [roster[picks[0]], roster[picks[1]]];
-    drawTitle(ctx, frame, chosen, stages[stagePick], rejected.length, notice, CPU_LEVELS[cpuLevel].label);
+    drawTitle(ctx, frame, chosen, stages[stagePick], rejected.length, notice, CPU_LEVELS[cpuLevel].label, itemsOn);
   }
 }
 
@@ -308,7 +320,8 @@ if (import.meta.env.DEV) {
         (await import('./animlab')).hideLab();
       },
       /** Start a match between two computer players (picks are roster positions). */
-      demo(p1 = 0, p2 = 1, stageIndex = 0) {
+      demo(p1 = 0, p2 = 1, stageIndex = 0, items = false) {
+        itemsOn = items;
         picks[0] = p1;
         picks[1] = p2;
         stagePick = stageIndex;

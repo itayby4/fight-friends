@@ -46,6 +46,9 @@ let isHost = false;
 let localChar: CharacterDef | null = null;
 let remoteChar: CharacterDef | null = null;
 let stageIndex = 0;
+/** Items on or off, and the seed for their drops: chosen by the host. */
+let itemsOn = false;
+let seed = 1;
 let current: OnlineMatch | null = null;
 let onStart: (match: OnlineMatch) => void = () => {};
 let onEnd: (reason: string) => void = () => {};
@@ -72,7 +75,7 @@ function menu(): void {
 function startMatch(): void {
   if (!link || !localChar || !remoteChar) return;
   const chars = isHost ? [localChar, remoteChar] : [remoteChar, localChar];
-  const cfg: MatchConfig = { stage: stages[stageIndex].def, chars };
+  const cfg: MatchConfig = { stage: stages[stageIndex].def, chars, items: itemsOn, seed };
   const activeLink = link;
   const session = new RollbackSession(cfg, isHost ? 0 : 1, (data) => activeLink.send(data));
   current = { session, cfg, stageIndex, localPlayer: isHost ? 0 : 1 };
@@ -82,7 +85,9 @@ function startMatch(): void {
 
 /** The host picks the match settings, tells the friend, and starts. */
 function sendStart(): void {
-  link?.send(JSON.stringify({ k: 'start', stage: stageIndex }), true);
+  // A fresh seed for every match, so item drops differ but match on both sides.
+  seed = (Date.now() & 0x7fffffff) | 1;
+  link?.send(JSON.stringify({ k: 'start', stage: stageIndex, items: itemsOn, seed }), true);
   startMatch();
 }
 
@@ -114,6 +119,8 @@ function handleMessage(data: string): void {
   } else if (msg.k === 'start' && !isHost) {
     const index = Number(msg.stage);
     stageIndex = Number.isInteger(index) && index >= 0 && index < stages.length ? index : 0;
+    itemsOn = msg.items === true;
+    seed = Number.isInteger(msg.seed) && (msg.seed as number) > 0 ? (msg.seed as number) : 1;
     startMatch();
   } else if (msg.k === 'again' && isHost && current?.session.finished) {
     rematch();
@@ -268,12 +275,13 @@ export function closeOnline(): void {
   old?.close();
 }
 
-export function openOnline(character: CharacterDef, stage: number): void {
+export function openOnline(character: CharacterDef, stage: number, items = false): void {
   if (!root) return;
   closeOnline();
   localChar = character;
   remoteChar = null;
   stageIndex = stage;
+  itemsOn = items;
   root.classList.add('open');
   menu();
 }
