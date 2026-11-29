@@ -17,6 +17,7 @@ import {
 } from '../sim/sim';
 import { Action, Winner, type FighterState, type Rect, type SimState } from '../sim/types';
 import { animate, drawSmear } from './animator';
+import { drawClipFighter, hasClips, videoLookOn } from './clips';
 import { visibleCombos } from './combocounter';
 import { drawEffects, shakeOffset } from './effects';
 import { drawHeld, drawItems } from './items';
@@ -302,7 +303,10 @@ function drawFighter(
   const pose = animate(index, f, c, s, clock);
   const x = f.x / FP;
   const y = f.y / FP;
-  drawFighterArt(ctx, c, pose, x, y, f.facing, flash);
+  // Video frames if the character has them, otherwise the puppet.
+  if (!drawClipFighter(ctx, index, c, f, pose, x, y, f.facing, flash, clock, s.winner)) {
+    drawFighterArt(ctx, c, pose, x, y, f.facing, flash);
+  }
   ctx.restore();
   drawHeld(ctx, f, c, pose, x, y, tick);
   drawSmear(ctx, index, x, y, f.facing);
@@ -607,7 +611,11 @@ function drawSmallPick(ctx: Ctx, card: TitleCard, cx: number, frame: number): vo
   label(ctx, `PLAYER ${card.player}`, cx, top + 9, 9, '#b9a7d6');
   label(ctx, card.keys, cx, top + 20, 7, '#b9a7d6');
   label(ctx, `< ${card.c.name.toUpperCase()} >`, cx, top + 34, 10, card.c.colors.trim);
-  drawFighterArt(ctx, card.c, idlePose(card.c, frame), cx, top + 128, card.player % 2 === 1 ? 1 : -1, false);
+  const facing = card.player % 2 === 1 ? 1 : -1;
+  const pose = idlePose(card.c, frame);
+  if (!drawClipFighter(ctx, 100 + card.player, card.c, null, pose, cx, top + 128, facing, false, frame)) {
+    drawFighterArt(ctx, card.c, pose, cx, top + 128, facing, false);
+  }
   label(ctx, card.who, cx, top + 150, 7, card.who === 'A PERSON' ? '#b9a7d6' : '#ffd43b');
 }
 
@@ -629,7 +637,12 @@ function drawPick(
   label(ctx, `PLAYER ${player}   ${keys}`, cx, top + 10, 9, '#b9a7d6');
   label(ctx, `< ${c.name.toUpperCase()} >`, cx, top + 26, 14, c.colors.trim);
   label(ctx, `BY ${c.author.toUpperCase()}`, cx, top + 40, 8, '#b9a7d6');
-  drawFighterArt(ctx, c, idlePose(c, frame), cx, top + 106, player === 1 ? 1 : -1, false);
+  const facing = player === 1 ? 1 : -1;
+  const pose = idlePose(c, frame);
+  if (!drawClipFighter(ctx, 100 + player, c, null, pose, cx, top + 106, facing, false, frame)) {
+    drawFighterArt(ctx, c, pose, cx, top + 106, facing, false);
+  }
+  if (hasClips(c)) label(ctx, videoLookOn() ? 'VIDEO LOOK  (V: PUPPET)' : 'PUPPET LOOK  (V: VIDEO)', cx, top + 50, 7, '#ffd43b');
   drawStatBars(ctx, c, cx, top + 116);
 }
 

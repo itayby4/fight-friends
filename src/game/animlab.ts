@@ -6,6 +6,7 @@ import { getMove, moveLength, type CharacterDef } from '../sim/character';
 import { createState } from '../sim/sim';
 import { Action, MoveSlot, type FighterState } from '../sim/types';
 import { animate, resetAnimation } from './animator';
+import { drawClipFighter, resetClips } from './clips';
 import { drawFighterArt } from './puppet';
 import { junkyard } from './stages/junkyard';
 
@@ -129,6 +130,7 @@ export function showLab(c: CharacterDef, only: string[] = [], columns = 10): voi
 
   list.forEach((row, r) => {
     resetAnimation();
+    resetClips();
     ctx.fillStyle = '#ffffff';
     ctx.font = '10px monospace';
     ctx.fillText(row.name, 2, r * cellH + 12);
@@ -150,7 +152,9 @@ export function showLab(c: CharacterDef, only: string[] = [], columns = 10): voi
       ctx.clip();
       ctx.translate(cx, floor);
       ctx.scale(zoom, zoom);
-      drawFighterArt(ctx, c, pose, 0, f.y / 256, 1, false);
+      if (!drawClipFighter(ctx, 1000 + r, c, f, pose, 0, f.y / 256, 1, false, t)) {
+        drawFighterArt(ctx, c, pose, 0, f.y / 256, 1, false);
+      }
       ctx.restore();
       ctx.fillStyle = '#b9a7d6';
       ctx.font = '8px monospace';

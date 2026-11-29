@@ -9,6 +9,7 @@ import { playEvents, playMenuMove, playMenuStart, toggleMute, unlockAudio } from
 import { initControls, isTyping, readInput, setInputBlocker } from './controls';
 import { closeCreator, initCreator, isCreatorOpen, openCreator } from './creator';
 import { resetAnimation } from './animator';
+import { resetClips, toggleVideoLook } from './clips';
 import { clearCombos, trackCombos } from './combocounter';
 import { addEffects, clearEffects, updateEffects } from './effects';
 import {
@@ -145,6 +146,7 @@ function clearScene(): void {
   clearEffects();
   clearCombos();
   resetAnimation();
+  resetClips();
 }
 
 function backToTitle(): void {
@@ -215,6 +217,10 @@ window.addEventListener('keydown', (e) => {
     debug = !debug;
   } else if (e.code === 'KeyM') {
     toggleMute();
+  } else if (e.code === 'KeyV') {
+    // Switch between video frames and the puppet, for fighters that have both.
+    toggleVideoLook();
+    playMenuMove();
   } else if (e.code === 'Escape') {
     backToTitle();
   } else if (state === null) {

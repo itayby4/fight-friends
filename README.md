@@ -40,6 +40,11 @@ move cost formula has a known problem (see "Open problem" in
   people: junky, funky, and all in one style. Each was made as a single
   picture of six body parts, which the game cuts out and moves like a paper
   puppet, so there are no animation frames to draw.
+- **Video look (new, two fighters so far).** Scrapper and Vendo are also
+  drawn from frames cut out of short AI-made videos, one per action. The
+  game fits those frames to each move's real timing, so the fight is the
+  same either way. Press V on the title screen to switch between the video
+  look and the puppet. See "Video frames" in [docs/STYLE.md](docs/STYLE.md).
 - **Bring your own art.** Put a `parts.png` in a character's folder and the
   game animates it. A character without one is drawn from a built-in kit of
   parts (skin, hair, faces, outfits, and junk worn as costume).
@@ -113,6 +118,7 @@ On the title screen:
 | W / S | Pick the stage |
 | P | Player 2 is a person, or the computer (easy, normal, hard) |
 | T | Items on or off |
+| V | Video look or puppet look (for fighters that have both) |
 | 3 / 4 | Add player 3 or 4: off, the computer (easy, normal, hard), or a gamepad |
 | Z / X, comma / period | Pick player 3's and player 4's fighter |
 | I | How to play |

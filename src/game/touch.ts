@@ -43,6 +43,7 @@ const BUTTONS: [string, string, string, boolean?][] = [
   ['ONLINE', 'KeyO', '', true],
   ['REPLAY', 'KeyR', '', true],
   ['ITEMS', 'KeyT', '', true],
+  ['LOOK', 'KeyV', '', true],
   ['P3', 'Digit3', '', true],
   ['P4', 'Digit4', '', true],
 ];

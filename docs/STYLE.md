@@ -136,3 +136,39 @@ platform in the front centre.
 
 Ask for a 16:9 picture. The game darkens it a little so the fighters stand
 out.
+
+## Video frames (the "video look")
+
+A character folder may hold an `anim/` folder: strips of frames cut from
+short AI-made videos, one strip per action, and an `anim.json` describing
+them. When it is there, the game draws the fighter from those frames
+instead of the puppet (V on the title screen switches back).
+
+The frames are only pictures. The game spreads the wind-up frames over a
+move's real startup, shows the "peak" frame while the move can hit, and
+spreads the rest over the recovery. So the video's own speed never matters,
+and the fight is exactly the same with either look.
+
+How Scrapper and Vendo were made (about 75 PipeFX credits each):
+
+1. **One picture of the whole fighter**, in a ready stance facing right,
+   made by an image model from the fighter's `parts.png`.
+2. **Put it small in the middle** of a 1024 x 1024 picture, about half the
+   height, on one flat colour the fighter does not wear (bright green, or
+   magenta for a fighter with green clothes). The room around it is what
+   keeps arms and jumps inside the picture.
+3. **Seventeen 4-second clips** from that picture (Seedance 2 Mini, 480p,
+   image-to-video, 4 credits each): idle, run, jump, hurt, shield, grab,
+   ledge, the nine attacks and the super. Every prompt says: one action
+   only, then stand still; locked camera, no zoom; the whole character
+   stays small and inside the picture; the flat background never changes;
+   no effects or sparks.
+4. **Cut them** with
+   `node scripts/anim/build-clips.mjs <folder with clips> <character folder> [height factor]`.
+   It removes the background, drops frames where the video added sparks or
+   other effects, finds the peak of each action and writes the strips. The
+   height factor (1.05 by default) is how tall the standing fighter is
+   compared with its hit box; use more for antennas or tall hats.
+
+Look at the strips before keeping them, and make a clip again if the video
+zoomed in, turned the fighter around, or drew something odd.

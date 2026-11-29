@@ -4,6 +4,7 @@
 
 import { validateCharacter } from '../balance/validate';
 import type { CharacterDef } from '../sim/character';
+import { setClipFolder } from './clips';
 import { setPartsSheet } from './puppet';
 
 const files = import.meta.glob<unknown>('../../characters/**/character.json', {
@@ -37,6 +38,8 @@ function add(id: string, raw: unknown): void {
     byId.set(id, report.character);
     const sheet = sheetById.get(id);
     if (sheet) setPartsSheet(report.character, sheet);
+    // Video frames, if the folder has an anim/ folder (see clips.ts).
+    setClipFolder(report.character, id);
   } else {
     rejected.push({ id, errors: report.errors });
     console.warn(`Character "${id}" is not allowed:\n  ${report.errors.join('\n  ')}`);
