@@ -296,6 +296,10 @@ if (import.meta.env.DEV) {
         const lab = await import('./animlab');
         lab.showLab(roster[pick], only, columns);
       },
+      /** The animation test: puppet against AI video frames. Also opens with ?animtest. */
+      async compare(pick = 0) {
+        (await import('./animlab')).showCompare(roster[pick]);
+      },
       async hideLab() {
         (await import('./animlab')).hideLab();
       },
@@ -315,4 +319,8 @@ if (import.meta.env.DEV) {
       },
     },
   });
+}
+
+if (import.meta.env.DEV && location.search.includes('animtest')) {
+  void import('./animlab').then((lab) => lab.showCompare(roster.find((c) => c.name === 'Scrapper') ?? roster[0]));
 }

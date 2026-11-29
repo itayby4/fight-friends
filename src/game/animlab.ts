@@ -160,5 +160,111 @@ export function showLab(c: CharacterDef, only: string[] = [], columns = 10): voi
 }
 
 export function hideLab(): void {
+  compareRunning = false;
   document.getElementById('animlab')?.remove();
+}
+
+let compareRunning = false;
+
+/**
+ * The animation test: the game's puppet on the left and frames cut from
+ * AI-made video on the right, playing side by side. The AI frames live in
+ * art/animtest/ as strips of 48 frames (12 per second), so this only works
+ * with the development server.
+ */
+export function showCompare(c: CharacterDef, base = '/art/animtest/scrapper-'): void {
+  hideLab();
+  const canvas = document.createElement('canvas');
+  canvas.id = 'animlab';
+  canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:9999;background:#2b1b3d';
+  document.body.appendChild(canvas);
+  const names = ['idle', 'run', 'punch', 'hurt'];
+  const strips = names.map((n) => {
+    const img = new Image();
+    img.src = `${base}${n}.png`;
+    return img;
+  });
+  const side = MoveSlot.Side;
+  const m = getMove(c, side)!;
+  let t = 0;
+  let x = 0;
+  compareRunning = true;
+
+  const fighterAt = (row: string, tick: number): FighterState => {
+    const f = base0(c);
+    if (row === 'run') {
+      f.vx = c.runSpeed;
+      x += tick === 0 ? 0 : c.runSpeed / 4;
+      f.x = x;
+    } else if (row === 'punch') {
+      const k = tick % (moveLength(m) + 30);
+      if (k < moveLength(m)) {
+        f.action = Action.Attack;
+        f.move = side;
+        f.moveFrame = k;
+      }
+    } else if (row === 'hurt') {
+      const k = tick % 70;
+      if (k < 30) {
+        f.action = Action.Hitstun;
+        f.grounded = false;
+        f.vx = -1800 + k * 40;
+        f.vy = -1400 + k * 90;
+      }
+    }
+    return f;
+  };
+
+  const frame = () => {
+    if (!compareRunning) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (canvas.width !== w * 2) {
+      canvas.width = w * 2;
+      canvas.height = h * 2;
+    }
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#2b1b3d';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ffd43b';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('THE GAME (PUPPET)', w * 0.3, 18);
+    ctx.fillText('AI VIDEO FRAMES', w * 0.72, 18);
+    const rowH = (h - 26) / names.length;
+    names.forEach((row, r) => {
+      const floor = 26 + rowH * (r + 1) - 8;
+      ctx.fillStyle = '#6b4a3a';
+      ctx.fillRect(20, floor, w - 40, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.font = '11px monospace';
+      ctx.fillText(row.toUpperCase(), 6, floor - rowH + 24);
+      // The puppet, at the size it would have on a big screen.
+      const f = fighterAt(row, t);
+      const pose = animate(2000 + r, f, c, { tick: t, hitstop: 0, winner: -1 }, t);
+      const zoom = (rowH * 0.85) / (c.bodyH / 256);
+      ctx.save();
+      ctx.translate(w * 0.3, floor);
+      ctx.scale(zoom, zoom);
+      drawFighterArt(ctx, c, pose, 0, Math.max(-20, f.y / 256), 1, false);
+      ctx.restore();
+      // The AI frames: 12 per second, so a new one every 5 ticks.
+      const img = strips[r];
+      if (img.complete && img.naturalWidth > 0) {
+        const n = Math.floor(t / 5) % 48;
+        const size = rowH * 1.02;
+        ctx.drawImage(img, n * 128, 0, 128, 128, w * 0.72 - size / 2, floor - size * 0.95, size, size);
+      }
+    });
+    t++;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+function base0(c: CharacterDef): FighterState {
+  return base(c);
 }
