@@ -261,3 +261,30 @@ Not built yet: ledge grab, items, 4 players.
   gallery later needs a report button and moderation.
 - **Formula tuning.** The first cost formula will be wrong in places. The
   Balance Lab exists to find and fix that with data.
+
+## 7. Version 3 rules (the "Alive" update)
+
+- Four extra attacks per character (down, dash, airUp, airDown) with their
+  own 45-point budget; a missing one borrows a main attack. Files that use
+  them are `format: 2`.
+- Attack chains: a normal attack that really hits can be cancelled into a
+  different attack, up to three per chain, each move once. A chainable
+  attack is credited for at most 20 ticks of recovery in its cost.
+- Presses during a hit freeze are kept, so chains are not lost to timing.
+- Super meter and supers, the same for everyone with the same special.
+- Ledges: catch (also at the end of a move), hang, climb, jump off; no
+  stalling (one catch per landing, 3 seconds at most, a newcomer knocks the
+  holder off).
+- The fight runs 2 to 4 fighters; online stays two players.
+- The rules version (src/sim/version.ts) is sent when going online, and a
+  different version is refused.
+- Balance after this update (thinking-bot league, 40 matches per pair):
+  every fighter between 43% and 56%.
+- Measured after the update (thinking bots): league 60 matches per pair,
+  every fighter 42% to 57%. But the probes show the rules moved the value
+  of stats and moves, and both need a tuning pass:
+  - stat probe: +jump 65%, +speed 63%, +power 46%, +reach 46%, +size 41%,
+    +weight 37% (balanced 51%). Moving fast and jumping high pay off more
+    now that there are ledges and chains.
+  - move probe: faster-but-weaker moves 75%, slower-but-stronger 18%. The
+    old problem (fast moves too cheap) got bigger with attack chains.

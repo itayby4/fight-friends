@@ -1,15 +1,16 @@
 {
-  "format": 1,
+  "format": 2,
   "name": "Scrapper",
   "author": "Fight Friends",
   "colors": { "body": "#e8590c", "trim": "#ffd43b" },
   "look": { "skin": "tan", "hair": "none", "hairColor": "brown", "face": "beard", "headwear": "bandana", "outfit": "overalls" },
-  "stats": { "speed": 10, "power": 28, "weight": 28, "jump": 12, "reach": 16, "size": 6 },
+  "stats": { "speed": 13, "power": 28, "weight": 25, "jump": 12, "reach": 16, "size": 6 },
+  "super": { "name": "SCRAP AVALANCHE" },
   "moves": {
     "neutral": {
       "damage": 5, "knockback": 20, "growth": 15, "angle": [90, 40],
       "hitbox": { "x": 22, "y": 26, "w": 24, "h": 18 },
-      "startup": 4, "active": 3, "recovery": 9
+      "startup": 3, "active": 3, "recovery": 9
     },
     "side": {
       "damage": 12, "knockback": 34, "growth": 62, "angle": [85, 50],
@@ -25,6 +26,26 @@
       "damage": 8, "knockback": 26, "growth": 40, "angle": [70, 70],
       "hitbox": { "x": 16, "y": 20, "w": 30, "h": 30 },
       "startup": 5, "active": 5, "recovery": 8
+    },
+    "down": {
+      "style": "swing", "damage": 7, "knockback": 24, "growth": 30, "angle": [40, 70],
+      "hitbox": { "x": 20, "y": 6, "w": 30, "h": 12 },
+      "startup": 7, "active": 3, "recovery": 16
+    },
+    "dash": {
+      "style": "headbutt", "damage": 10, "knockback": 30, "growth": 46, "angle": [75, 50],
+      "hitbox": { "x": 16, "y": 26, "w": 26, "h": 30 },
+      "startup": 7, "active": 5, "recovery": 20
+    },
+    "airUp": {
+      "style": "swing", "damage": 7, "knockback": 26, "growth": 38, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 50, "w": 32, "h": 20 },
+      "startup": 6, "active": 4, "recovery": 12
+    },
+    "airDown": {
+      "style": "slam", "damage": 9, "knockback": 22, "growth": 34, "angle": [10, -90],
+      "hitbox": { "x": 2, "y": -2, "w": 26, "h": 18 },
+      "startup": 10, "active": 4, "recovery": 16
     }
   },
   "special": {

@@ -81,3 +81,8 @@ a walking rectangle with a frown.
 Use the frame counts in `docs/STYLE.md`. Spend the extra frames of the side
 attack and the special on the wind-up, because that is where the time goes
 in the file (20 ticks before either one can hit).
+- **Down (Coin Spill):** hot coins pour out across the floor.
+- **Dash (Cart Ram):** rams forward like a runaway shopping cart.
+- **Air up (Can Pop):** a can pops straight up out of the top.
+- **Air down (Machine Drop):** the whole machine drops on whoever is below.
+- **Super (FREE SODA FOREVER):** the same blast super as every projectile fighter.

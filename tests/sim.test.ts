@@ -173,7 +173,7 @@ describe('fighting', () => {
     expect(v.damage).toBe(idiv(move.damage * scrapper.powerMult, 100));
     expect(v.action).toBe(Action.Hitstun);
     expect(v.vx).toBeGreaterThan(0);
-    expect(a.hasHit).toBe(true);
+    expect(a.hitMask).toBe(1 << 1);
   });
 
   it('an attack that is out of reach does nothing', () => {

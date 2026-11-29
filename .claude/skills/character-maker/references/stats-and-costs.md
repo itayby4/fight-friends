@@ -101,8 +101,37 @@ Every character needs `neutral`, `side`, `up` and `air`. In the game:
 
 - **neutral:** attack with no direction held, on the ground.
 - **side:** attack while holding left or right, on the ground.
-- **up:** attack while holding up (ground or air).
-- **air:** attack in the air without holding up.
+- **up:** attack while holding up, on the ground.
+- **air:** attack in the air, no direction or sideways.
+
+A character may also have four extra attacks (they need `"format": 2`):
+
+- **down:** attack while holding down, on the ground. Good for a low sweep.
+- **dash:** attack while running at full speed. Good for a lunge or barge.
+- **airUp:** attack while holding up, in the air.
+- **airDown:** attack while holding down, in the air. Good for a stomp.
+
+An extra attack that is left out **borrows** a main one for free: down
+borrows neutral, dash borrows side, airUp borrows up and airDown borrows
+air. So older characters work unchanged.
+
+Any attack may also say how it looks with `"style"`: `punch`, `uppercut`,
+`kick`, `swing`, `headbutt`, `spin` or `slam`. It is only the picture;
+without it the game picks a style from the hitbox.
+
+**The super name.** Every character has a super move, used with attack +
+special when the meter is full. The super is the same for everyone with the
+same kind of special, so it costs nothing and is not in the file, but a
+character can give it a name: `"super": { "name": "JUNK STORM" }` (up to 20
+letters, needs `"format": 2`).
+
+**Attack chains.** When a normal attack really hits (not a shield, not a
+miss), its ending can be cancelled into a *different* attack: up to three
+attacks in one chain, each move once (a borrowed attack counts as the move it
+borrows). The special or the super may end a chain. This is the same for
+everyone and needs nothing in the file, but it affects design: a quick jab
+that leads into a strong move is now a real combo, and the combo checker
+plays those chains.
 
 | Field | Range | Meaning |
 |---|---|---|
@@ -169,7 +198,9 @@ and give them the straight version.
 
 ## Move costs and budgets
 
-- All five moves together: at most **75.0 points**.
+- The five main moves together (neutral, side, up, air, special): at most **75.0 points**.
+- The extra attacks together (down, dash, airUp, airDown): at most **45.0 points**, a
+  separate budget. A borrowed extra attack costs nothing.
 - Any single move: at most **26.0 points**.
 
 A normal move costs:
@@ -180,6 +211,8 @@ A normal move costs:
     coverage = 100 + area / 60 + (area above 900) / 20 + reach / 4 + (reach above 30) x 2
     time     = 100 + active x 3
     slowness = startup x 2 + recovery + 6, and every point above 40 counts double
+               (for normal attacks only the first 20 ticks of recovery count,
+               because a hit can cancel the rest in a chain)
     cost     = power x coverage x time / slowness / 10000
 
 In plain words: damage is the expensive part of power. Hitbox size matters
@@ -209,7 +242,11 @@ The checker also plays the character against punching bags and searches for
 combos the victim cannot escape. It rejects a character if:
 
 - one combo deals more than **60%** damage, or
-- a combo reaches **9 hits**, which means it may never end.
+- a combo reaches **9 hits**, which means it may never end, or
+- with a full super meter, a combo ending in the super deals more than **75%**.
+
+The search includes attack chains ("cancel into side") as well as waiting
+for an attack to end.
 
 The report prints the offending combo, for example `neutral > up > jump,
 wait 1, air`. To fix it, slow down the moves in that chain (more startup or

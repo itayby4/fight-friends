@@ -15,6 +15,8 @@ export interface StageInfo {
   plate: string;
   plateLight: string;
   rivet: string;
+  /** The name of the stage's background picture in stages/art/, without .png. */
+  art: string;
 }
 
 /** A long flat roof. Nothing to fall through, so fights stay on the ground. */
@@ -29,6 +31,8 @@ const rooftop: StageDef = {
   spawns: [
     { x: fromPx(210), y: fromPx(270) },
     { x: fromPx(430), y: fromPx(270) },
+    { x: fromPx(130), y: fromPx(270) },
+    { x: fromPx(510), y: fromPx(270) },
   ],
   respawnY: fromPx(100),
 };
@@ -49,6 +53,8 @@ const towers: StageDef = {
   spawns: [
     { x: fromPx(190), y: fromPx(250) },
     { x: fromPx(450), y: fromPx(250) },
+    { x: fromPx(160), y: fromPx(150) },
+    { x: fromPx(480), y: fromPx(150) },
   ],
   respawnY: fromPx(90),
 };
@@ -64,6 +70,7 @@ export const stages: StageInfo[] = [
     plate: '#d9621f',
     plateLight: '#ffb347',
     rivet: '#7a2e0e',
+    art: 'junkyard',
   },
   {
     def: rooftop,
@@ -75,6 +82,7 @@ export const stages: StageInfo[] = [
     plate: '#8d99ae',
     plateLight: '#d5dde5',
     rivet: '#2b3340',
+    art: 'rooftop',
   },
   {
     def: towers,
@@ -86,5 +94,6 @@ export const stages: StageInfo[] = [
     plate: '#6fbf73',
     plateLight: '#b9f0b0',
     rivet: '#24402c',
+    art: 'towers',
   },
 ];

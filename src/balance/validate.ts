@@ -4,13 +4,14 @@
 import {
   BUDGET,
   CharacterError,
+  EXTRA_MOVE_NAMES,
   loadCharacter,
   MOVE_NAMES,
   STAT_NAMES,
   type CharacterDef,
 } from '../sim/character';
-import { checkCombos, COMBO_DAMAGE_LIMIT, COMBO_MAX_HITS, type ComboReport } from './combos';
-import { formatCost, MOVE_BUDGET, MOVE_CAP, moveCost, specialCost } from './cost';
+import { checkCombos, COMBO_DAMAGE_LIMIT, COMBO_MAX_HITS, COMBO_SUPER_LIMIT, type ComboReport } from './combos';
+import { EXTRA_BUDGET, formatCost, MOVE_BUDGET, MOVE_CAP, moveCost, specialCost } from './cost';
 
 export interface MoveCostLine {
   move: string;
@@ -29,6 +30,9 @@ export interface CharacterReport {
   statTotal: number;
   moveCosts: MoveCostLine[];
   moveTotal: number;
+  /** The extra attacks the character has (borrowed ones cost nothing and are not listed). */
+  extraCosts: MoveCostLine[];
+  extraTotal: number;
   /** What the combo finder found, when the file could be read. */
   combos: ComboReport | null;
 }
@@ -43,6 +47,8 @@ export function validateCharacter(raw: unknown): CharacterReport {
     statTotal: 0,
     moveCosts: [],
     moveTotal: 0,
+    extraCosts: [],
+    extraTotal: 0,
     combos: null,
   };
 
@@ -86,6 +92,26 @@ export function validateCharacter(raw: unknown): CharacterReport {
     );
   }
 
+  for (const name of EXTRA_MOVE_NAMES) {
+    const spec = c.spec.extra[name];
+    if (spec) report.extraCosts.push({ move: name, cost: moveCost(spec) });
+  }
+  for (const line of report.extraCosts) {
+    report.extraTotal += line.cost;
+    if (line.cost > MOVE_CAP) {
+      report.errors.push(
+        `the ${line.move} move costs ${formatCost(line.cost)} points, but one move may cost at most ` +
+          `${formatCost(MOVE_CAP)}. Make it weaker, smaller or slower`,
+      );
+    }
+  }
+  if (report.extraTotal > EXTRA_BUDGET) {
+    report.errors.push(
+      `the extra attacks cost ${formatCost(report.extraTotal)} points together, but their budget is ` +
+        `${formatCost(EXTRA_BUDGET)}`,
+    );
+  }
+
   // Combo rule: no endless combos, and no combo that takes too much at once.
   report.combos = checkCombos(c);
   report.errors.push(...report.combos.errors);
@@ -118,12 +144,23 @@ export function formatReport(report: CharacterReport): string {
     for (const line of report.moveCosts) {
       lines.push(`    ${line.move.padEnd(8)}${formatCost(line.cost)}`);
     }
+    lines.push(
+      `  Extra attacks: ${formatCost(report.extraTotal)} of ${formatCost(EXTRA_BUDGET)} points` +
+        (report.extraCosts.length < EXTRA_MOVE_NAMES.length ? ' (a missing one borrows a main attack)' : ''),
+    );
+    for (const line of report.extraCosts) {
+      lines.push(`    ${line.move.padEnd(8)}${formatCost(line.cost)}`);
+    }
     if (report.combos) {
       const { strongest, longest } = report.combos;
       lines.push(
         `  Combos: strongest found does ${formatCost(strongest.damage)}% in ${strongest.hits} hits ` +
           `(limit ${formatCost(COMBO_DAMAGE_LIMIT)}%), longest is ${longest.hits} hits ` +
           `(limit ${COMBO_MAX_HITS - 1})`,
+      );
+      lines.push(
+        `  With a full super meter: strongest combo does ${formatCost(report.combos.withSuper.damage)}% ` +
+          `(limit ${formatCost(COMBO_SUPER_LIMIT)}%)`,
       );
     }
   }

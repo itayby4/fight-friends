@@ -9,6 +9,8 @@ export const Action = {
   Shield: 4,
   Dodge: 5,
   Grab: 6,
+  /** Hanging from the edge of the stage. */
+  Ledge: 7,
 } as const;
 
 export const MoveSlot = {
@@ -18,13 +20,31 @@ export const MoveSlot = {
   Up: 3,
   Air: 4,
   Special: 5,
+  /** Down + attack on the ground. */
+  Down: 6,
+  /** Attack while running at full speed. */
+  Dash: 7,
+  /** Up + attack in the air. */
+  AirUp: 8,
+  /** Down + attack in the air. */
+  AirDown: 9,
+  /** The super move, when the meter is full. */
+  Super: 10,
+  /** A swing of a bat item. */
+  Bat: 11,
+  /** Throwing a bomb item. */
+  Toss: 12,
 } as const;
 
+/**
+ * Who won. A winner is a player number (0 for player 1, and so on), or one
+ * of these.
+ */
 export const Winner = {
   None: -1,
+  Draw: -2,
   P1: 0,
   P2: 1,
-  Draw: 2,
 } as const;
 
 export interface FighterState {
@@ -45,8 +65,8 @@ export interface FighterState {
   action: number;
   move: number;
   moveFrame: number;
-  /** The current move already hit someone. */
-  hasHit: boolean;
+  /** Who the current move already hit or caught: one bit per player. */
+  hitMask: number;
   /** Hitstun ticks left, or ticks until respawn. */
   timer: number;
   /** Damage in tenths of a percent. */
@@ -59,7 +79,46 @@ export interface FighterState {
   invuln: number;
   /** Shield strength left, in tenths of a percent of damage it can absorb. */
   shield: number;
+  /** The tick this fighter lost their last stock, or -1. Sets the places at the end. */
+  outTick: number;
+  /** The current attack really hit someone (not a shield), so its ending can be cancelled. */
+  connected: boolean;
+  /** The moves used in the current attack chain: one bit per move slot. */
+  chainUsed: number;
+  /** Attack and special presses kept from a freeze, used on the next tick. */
+  buffered: number;
+  /** The super meter, 0 to METER_MAX. */
+  meter: number;
+  /** Ticks left in which the second button can still turn this attack into a super. */
+  superArm: number;
+  /** The ledge being held (an index into the stage's ledges), or -1. */
+  ledge: number;
+  /** A ledge was caught since the last landing or hit, so no new catch yet. */
+  ledgeUsed: boolean;
+  /** Ticks before a ledge catch makes the fighter safe from hits again. */
+  ledgeLock: number;
+  /** Bat swings left, or 0. */
+  bat: number;
+  /** The fuse of a bomb being held, in ticks, or 0 for none. */
+  bomb: number;
   prevButtons: number;
+}
+
+/** An item lying on the stage or flying through the air. */
+export interface Item {
+  /** See ItemKind in sim.ts. */
+  kind: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  grounded: boolean;
+  /** Ticks left before a bomb explodes. */
+  fuse: number;
+  /** Who threw it, or -1. */
+  owner: number;
+  /** Ticks left in which a thrown bomb cannot hurt its thrower. */
+  safe: number;
 }
 
 export interface Projectile {
@@ -68,6 +127,8 @@ export interface Projectile {
   y: number;
   vx: number;
   life: number;
+  /** A super blast rather than an ordinary shot. */
+  big: boolean;
 }
 
 /**
@@ -85,9 +146,15 @@ export interface SimEvent {
     | 'swing'
     | 'shoot'
     | 'dodge'
+    | 'super'
+    | 'ledge'
+    | 'item'
+    | 'boom'
     | 'end';
   /** The player it happened to (the victim for a hit). */
   player: number;
+  /** For a hit or a block: the player who attacked. */
+  attacker?: number;
   /** Where, in units. */
   x: number;
   y: number;
@@ -99,9 +166,16 @@ export interface SimState {
   tick: number;
   /** Ticks the fight stays frozen after a hit, to make hits feel heavy. */
   hitstop: number;
+  /** Ticks the fight stays frozen while a super starts. */
+  superFreeze: number;
   winner: number;
   fighters: FighterState[];
   projectiles: Projectile[];
+  /** The fight's own random number, for item drops. Whole number, never 0. */
+  rng: number;
+  /** Ticks until the next item drop. */
+  itemTimer: number;
+  items: Item[];
 }
 
 export interface Rect {

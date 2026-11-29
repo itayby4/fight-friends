@@ -20,7 +20,7 @@ const CSS = `
   padding: 0 10px; font-size: 12px; }
 `;
 
-/** [label, key code, css position, small?] */
+/** [label, key codes (several are pressed together), css position, small?] */
 const BUTTONS: [string, string, string, boolean?][] = [
   // The arrows are written as codes so no editor can garble them.
   [String.fromCharCode(0x25c0), 'KeyA', 'left: 12px; bottom: 70px;'],
@@ -31,6 +31,8 @@ const BUTTONS: [string, string, string, boolean?][] = [
   ['SPC', 'KeyG', 'right: 14px; bottom: 96px;'],
   ['SHD', 'KeyH', 'right: 14px; bottom: 16px;'],
   ['JUMP', 'KeyW', 'right: 92px; bottom: 114px;'],
+  // Attack and special together: the super, when the meter is full.
+  ['SUPER', 'KeyF KeyG', 'right: 150px; bottom: 76px;'],
   // The small menu buttons sit in a row along the top and wrap if needed.
   ['FIGHT', 'Enter', '', true],
   ['MENU', 'Escape', '', true],
@@ -40,6 +42,10 @@ const BUTTONS: [string, string, string, boolean?][] = [
   ['MAKE', 'KeyC', '', true],
   ['ONLINE', 'KeyO', '', true],
   ['REPLAY', 'KeyR', '', true],
+  ['ITEMS', 'KeyT', '', true],
+  ['LOOK', 'KeyV', '', true],
+  ['P3', 'Digit3', '', true],
+  ['P4', 'Digit4', '', true],
 ];
 
 function press(type: 'keydown' | 'keyup', code: string): void {
@@ -68,13 +74,13 @@ export function initTouch(): void {
       e.preventDefault();
       if (button.classList.contains('held')) return;
       button.classList.add('held');
-      press('keydown', code);
+      for (const c of code.split(' ')) press('keydown', c);
     };
     const up = (e: Event) => {
       e.preventDefault();
       if (!button.classList.contains('held')) return;
       button.classList.remove('held');
-      press('keyup', code);
+      for (const c of code.split(' ')) press('keyup', c);
     };
     button.addEventListener('pointerdown', down);
     button.addEventListener('pointerup', up);

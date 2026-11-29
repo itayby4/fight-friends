@@ -5,13 +5,18 @@
 import { formatCost } from '../balance/cost';
 import { formatReport, validateCharacter, type CharacterReport } from '../balance/validate';
 import {
+  BORROWS,
   BUDGET,
+  EXTRA_MOVE_NAMES,
+  FORMAT,
   getMove,
   LOOK_OPTIONS,
   moveLength,
   STAT_MAX,
   STAT_NAMES,
+  toRaw,
   type CharacterDef,
+  type ExtraMoveName,
 } from '../sim/character';
 import { fromPx, toPx } from '../sim/fixed';
 import { activeHitbox, createState, hurtbox, projectileBox } from '../sim/sim';
@@ -23,13 +28,17 @@ import { junkyard } from './stages/junkyard';
 
 type Raw = Record<string, unknown>;
 
-const MOVES = ['neutral', 'side', 'up', 'air', 'special'] as const;
+const MOVES = ['neutral', 'side', 'up', 'air', 'down', 'dash', 'airUp', 'airDown', 'special'] as const;
 type MoveKey = (typeof MOVES)[number];
 const SLOT: Record<MoveKey, number> = {
   neutral: MoveSlot.Neutral,
   side: MoveSlot.Side,
   up: MoveSlot.Up,
   air: MoveSlot.Air,
+  down: MoveSlot.Down,
+  dash: MoveSlot.Dash,
+  airUp: MoveSlot.AirUp,
+  airDown: MoveSlot.AirDown,
   special: MoveSlot.Special,
 };
 const MOVE_HELP: Record<MoveKey, string> = {
@@ -37,8 +46,29 @@ const MOVE_HELP: Record<MoveKey, string> = {
   side: 'attack + left or right',
   up: 'attack + up',
   air: 'attack in the air',
+  down: 'attack + down',
+  dash: 'attack while running',
+  airUp: 'attack + up, in the air',
+  airDown: 'attack + down, in the air',
   special: 'the special button',
 };
+const AIR_MOVES: readonly MoveKey[] = ['air', 'airUp', 'airDown'];
+const STYLE_FIELD = `<option value="">(picked from the hitbox)</option>${['punch', 'uppercut', 'kick', 'swing', 'headbutt', 'spin', 'slam']
+  .map((o) => `<option>${o}</option>`)
+  .join('')}`;
+
+function isExtra(move: MoveKey): move is ExtraMoveName {
+  return (EXTRA_MOVE_NAMES as readonly string[]).includes(move);
+}
+
+/** Use the newer file format only when something needs it. */
+function fixFormat(): void {
+  const moves = (raw.moves ?? {}) as Raw;
+  const superName = (raw.super as Raw | undefined)?.name;
+  if (raw.super !== undefined && (typeof superName !== 'string' || superName.trim() === '')) delete raw.super;
+  const needs = EXTRA_MOVE_NAMES.some((n) => moves[n] !== undefined) || raw.super !== undefined;
+  raw.format = needs ? FORMAT : 1;
+}
 
 /** [field, lowest, highest, label] */
 type Field = [string, number, number, string];
@@ -126,6 +156,22 @@ function numberField(path: string, [key, min, max, text]: Field): string {
 function moveSection(move: MoveKey): string {
   const path = move === 'special' ? 'special' : `moves.${move}`;
   const special = raw.special as Raw;
+  if (isExtra(move) && (raw.moves as Raw)[move] === undefined) {
+    // Not made yet: it borrows a main attack, for free.
+    return `<h2>${move.toUpperCase()} <span class="hint">(${MOVE_HELP[move]})</span>
+        <button class="plain" data-preview="${move}">show</button></h2>
+      <div class="hint">Same as ${BORROWS[move].toUpperCase()} for now, and free.
+        <button class="plain" data-own="${move}">MAKE ITS OWN</button></div>`;
+  }
+  const own = isExtra(move)
+    ? ` <button class="plain" data-borrow="${move}">USE ${BORROWS[move].toUpperCase()} AGAIN</button>`
+    : '';
+  const style = move === 'special'
+    ? ''
+    : `<label><span class="name">looks like</span><select data-path="${path}.style">${STYLE_FIELD.replace(
+        `<option>${String((getPath(raw, path) as Raw | undefined)?.style ?? '')}</option>`,
+        `<option selected>${String((getPath(raw, path) as Raw | undefined)?.style ?? '')}</option>`,
+      )}</select></label>`;
   let fields = [...HIT_FIELDS, ...BOX_FIELDS, ...TIME_FIELDS];
   let extra = '';
   if (move === 'special') {
@@ -141,8 +187,8 @@ function moveSection(move: MoveKey): string {
   }
   return `<h2>${move.toUpperCase()} <span class="hint">(${MOVE_HELP[move]})</span>
       <span data-cost="${move}"></span>
-      <button class="plain" data-preview="${move}">show</button></h2>
-    ${extra}<div class="grid">${fields.map((f) => numberField(path, f)).join('')}</div>`;
+      <button class="plain" data-preview="${move}">show</button>${own}</h2>
+    ${extra}${style}<div class="grid">${fields.map((f) => numberField(path, f)).join('')}</div>`;
 }
 
 function build(): void {
@@ -186,6 +232,7 @@ function build(): void {
       <label><span class="name">made by</span><input type="text" data-path="author" maxlength="40" value="${esc(raw.author)}"></label>
       <label><span class="name">body colour</span><input type="color" data-path="colors.body" value="${esc(colors.body)}"></label>
       <label><span class="name">trim colour</span><input type="color" data-path="colors.trim" value="${esc(colors.trim)}"></label>
+      <label><span class="name">super name</span><input type="text" data-path="super.name" maxlength="20" placeholder="(the usual name)" value="${esc((raw.super as Raw | undefined)?.name ?? '')}"></label>
       <h2>LOOK <span class="hint">(only the picture, never the fight)</span></h2>
       <div class="grid">${lookSelects}</div>
       <h2>STATS <span id="cr-points"></span></h2>
@@ -215,6 +262,7 @@ function build(): void {
 /** Update the numbers and the report without rebuilding the form. */
 function refresh(): void {
   if (!root) return;
+  fixFormat();
   report = validateCharacter(raw);
   const stats = (raw.stats ?? {}) as Record<string, number>;
   let total = 0;
@@ -228,7 +276,7 @@ function refresh(): void {
   points.className = total > BUDGET ? 'over' : 'left';
 
   for (const m of MOVES) {
-    const line = report.moveCosts.find((c) => c.move === m);
+    const line = report.moveCosts.find((c) => c.move === m) ?? report.extraCosts.find((c) => c.move === m);
     const el = root.querySelector(`[data-cost="${m}"]`);
     if (el) el.textContent = line ? `cost ${formatCost(line.cost)}` : '';
   }
@@ -401,7 +449,7 @@ function drawPreview(): void {
       f.action = Action.Attack;
       f.move = SLOT[previewMove];
       f.moveFrame = frame;
-      if (previewMove === 'air') f.grounded = false;
+      if (AIR_MOVES.includes(previewMove)) f.grounded = false;
     }
     if (c.special.kind === 'projectile' && previewMove === 'special' && frame >= m.startup) {
       const sp = c.special;
@@ -447,6 +495,12 @@ export function initCreator(changed: () => void): void {
     const path = el.dataset.path;
     if (!path) return;
     const isNumber = el.type === 'number' || el.type === 'range';
+    if (path === 'super.name' && raw.super === undefined) raw.super = {};
+    if (path.endsWith('.style') && el.value === '') {
+      delete (getPath(raw, path.slice(0, -'.style'.length)) as Raw).style;
+      scheduleRefresh();
+      return;
+    }
     setPath(raw, path, isNumber ? Math.round(Number(el.value)) : el.value);
     if (path === 'special.template') {
       fixSpecial();
@@ -461,16 +515,7 @@ export function initCreator(changed: () => void): void {
     if (el.id === 'cr-start' && el.value !== '') {
       // Copy an existing fighter's numbers as a starting point.
       const c = roster[Number(el.value)];
-      load({
-        format: 1,
-        name: `${c.name} 2`.slice(0, 24),
-        author: raw.author,
-        colors: { ...c.colors },
-        look: { ...c.look },
-        stats: { ...c.stats },
-        moves: structuredClone(c.spec.moves),
-        special: structuredClone(c.spec.special),
-      });
+      load({ ...toRaw(c), name: `${c.name} 2`.slice(0, 24), author: raw.author });
     } else if (el.id === 'cr-saved' && el.value !== '') {
       const found = loadSaved().find((c) => c.name === el.value);
       if (found) load(found);
@@ -493,6 +538,15 @@ export function initCreator(changed: () => void): void {
     if (el.dataset.preview) {
       previewMove = el.dataset.preview as MoveKey;
       refresh();
+    } else if (el.dataset.own) {
+      // Start the new attack as a copy of the one it borrowed.
+      const name = el.dataset.own as ExtraMoveName;
+      const moves = raw.moves as Raw;
+      moves[name] = structuredClone(moves[BORROWS[name]]);
+      build();
+    } else if (el.dataset.borrow) {
+      delete (raw.moves as Raw)[el.dataset.borrow];
+      build();
     } else if (el.id === 'cr-random') {
       load(randomCharacter());
       message('A random fair character. Change anything you like.');

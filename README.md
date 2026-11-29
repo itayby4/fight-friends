@@ -16,18 +16,42 @@ move cost formula has a known problem (see "Open problem" in
 
 - **Fair by design.** Every character gets the same 100 stat points and the
   same 75 move points. A checker rejects any character that goes over.
-- **Combo rules.** Hits in a combo do less damage and less stun each time,
-  and a combo finder rejects characters with endless or oversized combos.
+- **Combos.** When an attack lands, cancel it into a different attack:
+  up to three in a chain. Hits in a combo do less damage and less stun each
+  time, a counter shows the hits and damage, and a combo finder rejects
+  characters with endless or oversized combos.
+- **Nine attacks each:** neutral, side, up, air, down, dash attack, up and
+  down in the air, and a special. Extra attacks have their own budget, and
+  a character without them borrows the main ones.
+- **Super moves.** Hitting (and being hit) fills a meter. When it is full,
+  attack + special unleashes a super. Supers are the same for everyone with
+  the same kind of special; each character only names theirs.
+- **Ledges.** Fall next to the edge of the stage to hang on, then climb up
+  or jump back.
+- **Items (on or off).** Food heals, a nail bat gives three big swings, and
+  a bomb can be thrown (or blows up in your hands). Drops come from the
+  fight's own random numbers, so replays and online play stay exact. The
+  balance checks always play without items.
+- **Smooth puppet animation.** Fighters breathe, run, wind up, snap, squash,
+  stretch and tumble. Stages have pixel art backgrounds.
 - **Make a character** in the game: pick the look, move the stat sliders,
   edit the moves, and see at once whether it is fair.
 - **One shared look.** The seven fighters in the repo are detailed pixel art
   people: junky, funky, and all in one style. Each was made as a single
   picture of six body parts, which the game cuts out and moves like a paper
   puppet, so there are no animation frames to draw.
+- **Video look (new, two fighters so far).** Scrapper and Vendo are also
+  drawn from frames cut out of short AI-made videos, one per action. The
+  game fits those frames to each move's real timing, so the fight is the
+  same either way. Press V on the title screen to switch between the video
+  look and the puppet. See "Video frames" in [docs/STYLE.md](docs/STYLE.md).
 - **Bring your own art.** Put a `parts.png` in a character's folder and the
   game animates it. A character without one is drawn from a built-in kit of
   parts (skin, hair, faces, outfits, and junk worn as costume).
 - **Shield, dodge and grab**, the same for everyone.
+- **Two to four players** on one computer: players 3 and 4 can be the
+  computer or a person with a gamepad. Free-for-all; the last one standing
+  wins. (Online play is two players.)
 - **Seven fighters, three stages**, a computer opponent with three strengths,
   and touch buttons on phones.
 - **Three kinds of special power:** a dash, a leap and a projectile.
@@ -69,9 +93,15 @@ file straight from a folder.)
 | Special | G | L |
 | Shield | H | ; |
 | Grab | H + F | ; + K |
+| Super (meter full) | F + G | K + L |
 
 - Hold jump for a full jump, or tap it for a short hop.
-- Hold a direction while pressing attack for a different attack.
+- Hold a direction (up, down or sideways) while pressing attack for a
+  different attack. Attack while running flat out for a dash attack.
+- When an attack hits, press attack again with another direction to chain
+  it into the next attack (up to three).
+- Falling next to the edge of the stage grabs it. Up or toward the stage
+  climbs, jump jumps off, down lets go.
 - While shielding, tap left or right to dodge roll.
 - Attacks beat grabs, grabs beat shields, and shields beat attacks.
 - Each fighter has 3 stocks. A match lasts at most 3 minutes; when time is
@@ -87,6 +117,10 @@ On the title screen:
 | A / D, Left / Right | Pick each player's fighter |
 | W / S | Pick the stage |
 | P | Player 2 is a person, or the computer (easy, normal, hard) |
+| T | Items on or off |
+| V | Video look or puppet look (for fighters that have both) |
+| 3 / 4 | Add player 3 or 4: off, the computer (easy, normal, hard), or a gamepad |
+| Z / X, comma / period | Pick player 3's and player 4's fighter |
 | I | How to play |
 | C | Make a character |
 | O | Play online |
@@ -168,6 +202,8 @@ Good to know:
 npm test                              run all tests
 npm run check-character -- <file>     is this character fair?
 npm run league                        bots play every character against every other
+npm run league -- 40 Scrapper          only the matches of one character (faster)
+npm run why-ko -- <file> <file>       how the first character loses stocks: hit off, or fell by itself
 npm run stat-probe                    is any stat worth more than the others?
 npm run move-probe                    does the move cost formula price trades fairly?
 npm run build                         build the game into the dist/ folder

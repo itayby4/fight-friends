@@ -4,6 +4,7 @@
 // Each side checks the other side's character with the same fairness check,
 // so nobody can bring an unfair fighter into an online match.
 
+import { RULES_VERSION } from '../sim/version';
 import { validateCharacter } from '../balance/validate';
 import { toRaw, type CharacterDef } from '../sim/character';
 import type { MatchConfig } from '../sim/sim';
@@ -45,6 +46,9 @@ let isHost = false;
 let localChar: CharacterDef | null = null;
 let remoteChar: CharacterDef | null = null;
 let stageIndex = 0;
+/** Items on or off, and the seed for their drops: chosen by the host. */
+let itemsOn = false;
+let seed = 1;
 let current: OnlineMatch | null = null;
 let onStart: (match: OnlineMatch) => void = () => {};
 let onEnd: (reason: string) => void = () => {};
@@ -71,12 +75,20 @@ function menu(): void {
 function startMatch(): void {
   if (!link || !localChar || !remoteChar) return;
   const chars = isHost ? [localChar, remoteChar] : [remoteChar, localChar];
-  const cfg: MatchConfig = { stage: stages[stageIndex].def, chars };
+  const cfg: MatchConfig = { stage: stages[stageIndex].def, chars, items: itemsOn, seed };
   const activeLink = link;
   const session = new RollbackSession(cfg, isHost ? 0 : 1, (data) => activeLink.send(data));
   current = { session, cfg, stageIndex, localPlayer: isHost ? 0 : 1 };
   root?.classList.remove('open');
   onStart(current);
+}
+
+/** The host picks the match settings, tells the friend, and starts. */
+function sendStart(): void {
+  // A fresh seed for every match, so item drops differ but match on both sides.
+  seed = (Date.now() & 0x7fffffff) | 1;
+  link?.send(JSON.stringify({ k: 'start', stage: stageIndex, items: itemsOn, seed }), true);
+  startMatch();
 }
 
 function handleMessage(data: string): void {
@@ -89,6 +101,12 @@ function handleMessage(data: string): void {
   if (msg.k === 'i' || msg.k === 'h') {
     current?.session.receive(data);
   } else if (msg.k === 'hello') {
+    // Both sides must run the same rules, or the fight would drift apart.
+    if (msg.v !== RULES_VERSION) {
+      const theirs = typeof msg.v === 'number' ? `version ${msg.v}` : 'an older version';
+      leave(`Your friend has ${theirs} of the game and you have version ${RULES_VERSION}. You both need the same one.`);
+      return;
+    }
     // Never trust the other side's character: check it like any other.
     const report = validateCharacter(msg.char);
     if (!report.ok || !report.character) {
@@ -97,13 +115,12 @@ function handleMessage(data: string): void {
       return;
     }
     remoteChar = report.character;
-    if (isHost) {
-      link?.send(JSON.stringify({ k: 'start', stage: stageIndex }), true);
-      startMatch();
-    }
+    if (isHost) sendStart();
   } else if (msg.k === 'start' && !isHost) {
     const index = Number(msg.stage);
     stageIndex = Number.isInteger(index) && index >= 0 && index < stages.length ? index : 0;
+    itemsOn = msg.items === true;
+    seed = Number.isInteger(msg.seed) && (msg.seed as number) > 0 ? (msg.seed as number) : 1;
     startMatch();
   } else if (msg.k === 'again' && isHost && current?.session.finished) {
     rematch();
@@ -115,7 +132,7 @@ function wire(next: PeerLink): void {
   next.onMessage = handleMessage;
   next.onOpen = () => {
     status('Connected! Starting...');
-    next.send(JSON.stringify({ k: 'hello', char: toRaw(localChar!) }), true);
+    next.send(JSON.stringify({ k: 'hello', v: RULES_VERSION, char: toRaw(localChar!) }), true);
   };
   next.onClose = () => {
     if (link !== next) return;
@@ -239,8 +256,7 @@ async function join(byHand = false): Promise<void> {
 export function rematch(): void {
   if (!link || !current?.session.finished) return;
   if (isHost) {
-    link.send(JSON.stringify({ k: 'start', stage: stageIndex }), true);
-    startMatch();
+    sendStart();
   } else {
     link.send(JSON.stringify({ k: 'again' }), true);
   }
@@ -259,12 +275,13 @@ export function closeOnline(): void {
   old?.close();
 }
 
-export function openOnline(character: CharacterDef, stage: number): void {
+export function openOnline(character: CharacterDef, stage: number, items = false): void {
   if (!root) return;
   closeOnline();
   localChar = character;
   remoteChar = null;
   stageIndex = stage;
+  itemsOn = items;
   root.classList.add('open');
   menu();
 }

@@ -57,8 +57,15 @@ function burst(
   }
 }
 
-/** React to this tick's events. `colors` holds each player's trim colour. */
-export function addEffects(events: readonly SimEvent[], colors: readonly string[]): void {
+/**
+ * React to this tick's events. `colors` holds each player's trim colour, and
+ * `superNames` what each player's super is called.
+ */
+export function addEffects(
+  events: readonly SimEvent[],
+  colors: readonly string[],
+  superNames: readonly string[] = [],
+): void {
   for (const e of events) {
     const x = toPx(e.x);
     const y = toPx(e.y);
@@ -86,9 +93,42 @@ export function addEffects(events: readonly SimEvent[], colors: readonly string[
       burst(x, y, 4, 1.2, ['#b9a7d6', '#d5dde5'], 0, 12);
     } else if (e.type === 'land') {
       burst(x, y, 6, 1.5, ['#b9a7d6', '#d5dde5'], 0, 14);
+    } else if (e.type === 'super') {
+      burst(x, y, 40, 5, ['#ffffff', '#ffd43b', colors[e.player]], 0, 30);
+      shake = Math.max(shake, 5);
+      const px = Math.max(90, Math.min(550, x));
+      popups.push({ x: px, y: Math.max(40, y - 40), text: `${superNames[e.player] ?? 'SUPER'}!`, color: colors[e.player], life: 70 });
+    } else if (e.type === 'boom') {
+      burst(x, y, 50, 6, ['#ffffff', '#ffd43b', '#ff922b', '#c92a2a', '#495057'], 0.08, 40);
+      shake = Math.max(shake, 9);
+      popups.push({ x, y: y - 20, text: 'BOOM!', color: '#ff922b', life: 50 });
+    } else if (e.type === 'item') {
+      burst(x, y - 6, 10, 2, ['#ffffff', '#ffd43b'], 0, 16);
+      const text = e.power === 0 ? '+FOOD' : e.power === 1 ? 'BAT!' : 'BOMB!';
+      popups.push({ x, y: y - 26, text, color: '#ffd43b', life: 40 });
+    } else if (e.type === 'ledge') {
+      burst(x, y, 4, 1, ['#d5dde5'], 0, 10);
     } else if (e.type === 'dodge') {
       burst(x, y - 10, 5, 1.5, ['#d5dde5'], 0, 12);
     }
+  }
+}
+
+/** A puff of dust kicked up behind running feet. Position in units, `dir` is -1 or 1. */
+export function addDust(ux: number, uy: number, dir: number): void {
+  const x = toPx(ux);
+  const y = toPx(uy);
+  for (let i = 0; i < 5; i++) {
+    particles.push({
+      x: x + dir * rand(2, 6),
+      y: y - rand(0, 2),
+      vx: dir * rand(0.4, 1.4),
+      vy: -rand(0.2, 0.8),
+      life: Math.round(rand(8, 16)),
+      size: Math.random() < 0.4 ? 3 : 2,
+      color: Math.random() < 0.5 ? '#b9a7d6' : '#d5dde5',
+      gravity: 0.02,
+    });
   }
 }
 
@@ -130,7 +170,8 @@ export function drawEffects(ctx: CanvasRenderingContext2D): void {
   ctx.textBaseline = 'middle';
   for (const p of popups) {
     const big = p.text === 'KO!';
-    ctx.font = (big ? 'bold 30px' : 'bold 14px') + ' "Courier New", monospace';
+    const loud = big || p.life > 40 && p.text.endsWith('!') && p.text.length > 6;
+    ctx.font = (big ? 'bold 30px' : loud ? 'bold 18px' : 'bold 14px') + ' "Courier New", monospace';
     const x = Math.round(p.x);
     const y = Math.round(p.y);
     ctx.fillStyle = '#1a1423';

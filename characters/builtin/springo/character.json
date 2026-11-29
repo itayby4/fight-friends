@@ -1,10 +1,11 @@
 {
-  "format": 1,
+  "format": 2,
   "name": "Springo",
   "author": "Fight Friends",
   "colors": { "body": "#9c36b5", "trim": "#c0eb75" },
   "look": { "skin": "green", "hair": "afro", "hairColor": "purple", "face": "shades", "headwear": "none", "outfit": "jacket" },
   "stats": { "speed": 16, "power": 16, "weight": 16, "jump": 24, "reach": 14, "size": 14 },
+  "super": { "name": "BOING BOING BOOM" },
   "moves": {
     "neutral": {
       "damage": 4, "knockback": 16, "growth": 10, "angle": [90, 40],
@@ -25,6 +26,26 @@
       "damage": 6, "knockback": 22, "growth": 34, "angle": [70, 70],
       "hitbox": { "x": 14, "y": 18, "w": 26, "h": 26 },
       "startup": 4, "active": 5, "recovery": 7
+    },
+    "down": {
+      "style": "kick", "damage": 5, "knockback": 20, "growth": 24, "angle": [50, 60],
+      "hitbox": { "x": 18, "y": 6, "w": 24, "h": 12 },
+      "startup": 5, "active": 3, "recovery": 12
+    },
+    "dash": {
+      "style": "kick", "damage": 7, "knockback": 26, "growth": 36, "angle": [70, 60],
+      "hitbox": { "x": 18, "y": 18, "w": 24, "h": 22 },
+      "startup": 6, "active": 4, "recovery": 18
+    },
+    "airUp": {
+      "style": "kick", "damage": 6, "knockback": 24, "growth": 34, "angle": [10, 100],
+      "hitbox": { "x": 2, "y": 46, "w": 24, "h": 20 },
+      "startup": 5, "active": 4, "recovery": 10
+    },
+    "airDown": {
+      "style": "kick", "damage": 7, "knockback": 20, "growth": 28, "angle": [20, -80],
+      "hitbox": { "x": 0, "y": -2, "w": 22, "h": 16 },
+      "startup": 9, "active": 4, "recovery": 14
     }
   },
   "special": {

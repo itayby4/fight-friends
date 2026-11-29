@@ -4,6 +4,7 @@
 //   npm run league                 (40 matches per pair, thinking bots)
 //   npm run league -- 100          (100 matches per pair)
 //   npm run league -- 200 simple   (200 matches per pair, simple fast bots)
+//   npm run league -- 40 Scrapper  (only the pairs with Scrapper, to check one fighter)
 //
 // Read the result as a signal, not a verdict. A character far above 60% or
 // far below 40% deserves a closer look.
@@ -19,6 +20,7 @@ import type { CharacterDef } from '../src/sim/character';
 
 const matchesPerPair = Number(process.argv[2] ?? 40);
 const simple = process.argv[3] === 'simple';
+const onlyName = !simple && process.argv[3] ? process.argv.slice(3).join(' ') : '';
 if (!Number.isInteger(matchesPerPair) || matchesPerPair < 2) {
   console.error('Usage: npm run league -- <matches per pair, at least 2> [simple]');
   process.exit(2);
@@ -47,16 +49,18 @@ const result = runLeague(
   stages.map((s) => s.def),
   matchesPerPair,
   simple ? playBotMatch : playSmartMatch,
+  onlyName ? chars.findIndex((c) => c.name.toLowerCase() === onlyName.toLowerCase()) : -1,
 );
 
 console.log(`\nPair results (${matchesPerPair} matches each, ${simple ? 'simple' : 'thinking'} bots):`);
 for (const p of result.pairs) {
+  if (!result.pairs.length) break;
   const percent = Math.round((100 * p.winsA) / matchesPerPair);
   console.log(`  ${chars[p.a].name} vs ${chars[p.b].name}: ${p.winsA} - ${p.winsB}  (${percent}%)`);
 }
 
 console.log('\nOverall win rate:');
-const order = chars.map((_, i) => i).sort((x, y) => result.winRate[y] - result.winRate[x]);
+const order = chars.map((_, i) => i).filter((i) => !onlyName || result.pairs.some((p) => p.a === i || p.b === i)).sort((x, y) => result.winRate[y] - result.winRate[x]);
 for (const i of order) {
   const percent = Math.round(100 * result.winRate[i]);
   const flag = percent > 60 ? '  <- too strong?' : percent < 40 ? '  <- too weak?' : '';

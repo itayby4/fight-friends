@@ -1,10 +1,11 @@
 {
-  "format": 1,
+  "format": 2,
   "name": "Vendo",
   "author": "Dana",
   "colors": { "body": "#2fb344", "trim": "#ff3d3d" },
   "look": { "skin": "light", "hair": "short", "hairColor": "black", "face": "angry", "headwear": "tv", "outfit": "hoodie" },
   "stats": { "speed": 12, "power": 28, "weight": 26, "jump": 16, "reach": 16, "size": 2 },
+  "super": { "name": "FREE SODA FOREVER" },
   "moves": {
     "neutral": {
       "damage": 5, "knockback": 20, "growth": 14, "angle": [90, 40],
@@ -25,6 +26,26 @@
       "damage": 8, "knockback": 26, "growth": 38, "angle": [70, 60],
       "hitbox": { "x": 10, "y": 14, "w": 26, "h": 24 },
       "startup": 5, "active": 5, "recovery": 8
+    },
+    "down": {
+      "style": "swing", "damage": 6, "knockback": 22, "growth": 28, "angle": [45, 60],
+      "hitbox": { "x": 20, "y": 5, "w": 32, "h": 10 },
+      "startup": 7, "active": 4, "recovery": 15
+    },
+    "dash": {
+      "style": "headbutt", "damage": 11, "knockback": 30, "growth": 46, "angle": [80, 45],
+      "hitbox": { "x": 18, "y": 26, "w": 28, "h": 30 },
+      "startup": 9, "active": 5, "recovery": 22
+    },
+    "airUp": {
+      "style": "punch", "damage": 7, "knockback": 26, "growth": 38, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 54, "w": 26, "h": 20 },
+      "startup": 6, "active": 4, "recovery": 13
+    },
+    "airDown": {
+      "style": "slam", "damage": 10, "knockback": 22, "growth": 34, "angle": [10, -90],
+      "hitbox": { "x": 0, "y": -2, "w": 28, "h": 20 },
+      "startup": 11, "active": 4, "recovery": 18
     }
   },
   "special": {

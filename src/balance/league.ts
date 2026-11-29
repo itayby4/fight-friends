@@ -21,6 +21,8 @@ export function runLeague(
   stages: readonly StageDef[],
   matchesPerPair: number,
   play: (cfg: MatchConfig, seed: number) => SimState,
+  /** Only play the pairs that include this character (by position), to check one fighter quickly. */
+  only = -1,
 ): LeagueResult {
   const wins = chars.map(() => 0);
   const played = chars.map(() => 0);
@@ -29,6 +31,7 @@ export function runLeague(
 
   for (let a = 0; a < chars.length; a++) {
     for (let b = a + 1; b < chars.length; b++) {
+      if (only >= 0 && a !== only && b !== only) continue;
       let winsA = 0;
       let winsB = 0;
       for (let n = 0; n < matchesPerPair; n++) {

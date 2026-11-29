@@ -227,8 +227,7 @@ function drawPuppet(
 
   ctx.save();
   // From here on: x is forward and y is down, with the feet at (0, 0).
-  ctx.translate(feetX, feetY);
-  ctx.scale(facing, 1);
+  bodyTransform(ctx, c, pose, feetX, feetY, facing);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
@@ -247,9 +246,10 @@ function drawPuppet(
   drawPart(ctx, puppet.shin, s.frontLeg.knee, s.frontLeg.foot, thigh, 0.08, 1);
 
   // The torso hangs from the base of the neck down to the hips.
+  // A twisted torso looks a little narrower from the side.
   const chest: Point = [s.chest[0], s.chest[1] + 1];
   const hips: Point = [s.hips[0], s.hips[1] - 2];
-  drawPart(ctx, puppet.torso, chest, hips, s.torsoH + 3, 0.04, 0.97);
+  drawPart(ctx, puppet.torso, chest, hips, s.torsoH + 3, 0.04, 0.97, 1 - Math.abs(pose.turn) * 0.12);
 
   // The head sits on the neck, tilted with the lean. It is scaled like the
   // torso (and a touch bigger), so the artist's own proportions are kept:
@@ -258,7 +258,7 @@ function drawPuppet(
   const scale = ((s.torsoH + 3) / (puppet.torso.h * 0.93)) * 1.12;
   ctx.save();
   ctx.translate(s.neck[0], -s.neck[1] + 1);
-  ctx.rotate(pose.lean * 0.035);
+  ctx.rotate(pose.tilt * 0.8 + pose.headTilt + pose.lean * 0.02);
   ctx.scale(scale, scale);
   ctx.drawImage(head.image, -head.bottomX, -head.h * 0.94);
   ctx.restore();
@@ -272,7 +272,37 @@ function drawPuppet(
   return true;
 }
 
-/** Draw a fighter: from its picture if it has one, otherwise from the kit. */
+/**
+ * Move the drawing to the fighter's feet and apply the whole-body parts of a
+ * pose: the shake of a hit, squash and stretch, and a roll or tumble.
+ * Afterwards x is forward, y is down, and the feet are at (0, 0).
+ */
+function bodyTransform(
+  ctx: Ctx,
+  c: CharacterDef,
+  pose: Pose,
+  feetX: number,
+  feetY: number,
+  facing: number,
+): void {
+  ctx.translate(feetX + pose.shake, feetY);
+  ctx.scale(facing, 1);
+  if (pose.squash !== 1) {
+    // Squash keeps the body's volume: shorter means wider.
+    ctx.scale(1 / Math.sqrt(pose.squash), pose.squash);
+  }
+  if (pose.spin !== 0) {
+    const middle = -(c.bodyH / 256) * 0.5;
+    ctx.translate(0, middle);
+    ctx.rotate(pose.spin);
+    ctx.translate(0, -middle);
+  }
+}
+
+/**
+ * Draw a fighter: from its picture if it has one, otherwise from the kit.
+ * The feet may be between pixels; the kit is snapped to whole pixels.
+ */
 export function drawFighterArt(
   ctx: Ctx,
   c: CharacterDef,
@@ -282,7 +312,24 @@ export function drawFighterArt(
   facing: number,
   flash: boolean,
 ): void {
-  if (!drawPuppet(ctx, c, pose, feetX, feetY, facing, flash)) {
-    drawSprite(ctx, c, pose, feetX, feetY, facing, flash);
+  if (drawPuppet(ctx, c, pose, feetX, feetY, facing, flash)) return;
+  const x = Math.round(feetX);
+  const y = Math.round(feetY);
+  if (pose.squash === 1 && pose.spin === 0 && pose.shake === 0) {
+    drawSprite(ctx, c, pose, x, y, facing, flash);
+    return;
   }
+  // The kit draws in screen pixels and mirrors by itself, so only the
+  // squash and the roll are applied here.
+  ctx.save();
+  ctx.translate(x + Math.round(pose.shake), y);
+  if (pose.squash !== 1) ctx.scale(1 / Math.sqrt(pose.squash), pose.squash);
+  if (pose.spin !== 0) {
+    const middle = -(c.bodyH / 256) * 0.5;
+    ctx.translate(0, middle);
+    ctx.rotate(pose.spin * facing);
+    ctx.translate(0, -middle);
+  }
+  drawSprite(ctx, c, pose, 0, 0, facing, flash);
+  ctx.restore();
 }

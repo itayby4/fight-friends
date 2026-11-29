@@ -1,15 +1,16 @@
 {
-  "format": 1,
+  "format": 2,
   "name": "Mittens",
   "author": "Roni",
   "colors": { "body": "#51cf66", "trim": "#f8f9fa" },
   "look": { "skin": "light", "hair": "long", "hairColor": "pink", "face": "mask", "headwear": "ears", "outfit": "hoodie" },
-  "stats": { "speed": 24, "power": 14, "weight": 12, "jump": 24, "reach": 12, "size": 14 },
+  "stats": { "speed": 24, "power": 14, "weight": 14, "jump": 22, "reach": 12, "size": 14 },
+  "super": { "name": "NINE LIVES" },
   "moves": {
     "neutral": {
       "damage": 3, "knockback": 14, "growth": 8, "angle": [90, 35],
       "hitbox": { "x": 16, "y": 20, "w": 18, "h": 14 },
-      "startup": 2, "active": 2, "recovery": 6
+      "startup": 3, "active": 2, "recovery": 6
     },
     "side": {
       "damage": 9, "knockback": 30, "growth": 50, "angle": [85, 45],
@@ -25,6 +26,26 @@
       "damage": 5, "knockback": 20, "growth": 30, "angle": [70, 70],
       "hitbox": { "x": 12, "y": 16, "w": 24, "h": 22 },
       "startup": 3, "active": 5, "recovery": 8
+    },
+    "down": {
+      "style": "swing", "damage": 4, "knockback": 18, "growth": 22, "angle": [40, 60],
+      "hitbox": { "x": 16, "y": 5, "w": 24, "h": 10 },
+      "startup": 4, "active": 3, "recovery": 11
+    },
+    "dash": {
+      "style": "swing", "damage": 6, "knockback": 24, "growth": 34, "angle": [80, 45],
+      "hitbox": { "x": 18, "y": 20, "w": 22, "h": 16 },
+      "startup": 6, "active": 3, "recovery": 16
+    },
+    "airUp": {
+      "style": "kick", "damage": 5, "knockback": 22, "growth": 30, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 40, "w": 22, "h": 18 },
+      "startup": 4, "active": 3, "recovery": 9
+    },
+    "airDown": {
+      "style": "slam", "damage": 6, "knockback": 18, "growth": 26, "angle": [20, -80],
+      "hitbox": { "x": 2, "y": -2, "w": 20, "h": 14 },
+      "startup": 8, "active": 4, "recovery": 13
     }
   },
   "special": {
@@ -32,6 +53,6 @@
     "damage": 9, "knockback": 28, "growth": 44, "angle": [80, 60],
     "hitbox": { "x": 10, "y": 18, "w": 22, "h": 26 },
     "startup": 8, "active": 12, "recovery": 16,
-    "speed": 70
+    "speed": 60
   }
 }

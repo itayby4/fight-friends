@@ -62,6 +62,13 @@ Design in this order, because each choice limits the next.
    Give each a job: a quick poke, a slow finisher, an anti-air, an air
    attack. Strong moves must be slow, and fast moves must be weak. That is
    the whole fairness idea, so lean into it instead of fighting it.
+   Then, if it fits the idea, add up to four extra attacks (down, dash,
+   airUp, airDown) from their own 45-point budget, and give each attack a
+   look-only `style`. Remember attack chains: a hit can be cancelled into a
+   different attack, so think about which quick move leads into which
+   strong one.
+   Last, give the super a funny name that fits (`"super": { "name": ... }`).
+   Extra attacks and the super name need `"format": 2`.
 3. **Special.** Pick the template that fits the idea: `dash` for chargers
    and rushers, `leap` for jumpers and flyers, `projectile` for throwers and
    shooters.
@@ -80,8 +87,9 @@ Design in this order, because each choice limits the next.
    apart.
 
 Aim to use 50 to 75 of the 75 move points. The built-in fighters use about
-42 to 66, so a character does not need all 75 to keep up, and the checker's
-note about unspent move points is only information, not a problem. Spend leftover points on
+45 to 70, so a character does not need all 75 to keep up, and the checker's
+note about unspent move points is only information, not a problem. The
+seven fighters in the repo use about 28 to 36 of the 45 extra-attack points. Spend leftover points on
 whatever the idea is about: more reach for a poker, a harder finisher for a
 bruiser.
 
@@ -214,6 +222,12 @@ Moves (<total> of 75.0 points):
   up      <cost>  <what it is>
   air     <cost>  <what it is>
   special <cost>  <what it is>
+Extra attacks (<total> of 45.0 points, or "borrowed"):
+  down    <cost>  <what it is>
+  dash    <cost>  <what it is>
+  airUp   <cost>  <what it is>
+  airDown <cost>  <what it is>
+Super: <its name>
 
 To play: run "npm run dev", open the address it shows, and pick <Name> on
 the title screen (A/D for player 1, left/right for player 2).

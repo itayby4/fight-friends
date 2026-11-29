@@ -77,3 +77,11 @@ stage, and from the orange and cyan built-in fighters.
   start), then shoots forward in a straight line about 100 pixels, paws
   first, leaving green after-images. She lands flat and needs a moment to
   get up.
+- **Down (Tail Trip):** the headband tail sweeps along the floor.
+- **Dash (Pounce Swipe):** a running swipe with the wool mitten.
+- **Air up (Backflip Kick):** a flip with both feet kicking up.
+- **Air down (Cat Drop):** lands paws first, straight down.
+- **Super (NINE LIVES):** the same rush super as every dash fighter.
+
+Retuned for version 3: she now has one air jump instead of two (jump 22,
+weight 14), because two made her far too strong once ledges arrived.

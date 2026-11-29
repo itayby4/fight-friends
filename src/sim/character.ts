@@ -53,11 +53,52 @@ const LOOK_PARTS = Object.keys(LOOK_OPTIONS) as LookPart[];
 /** A fighter with at least this much jump gets a second jump in the air. */
 export const TRIPLE_JUMP_AT = 24;
 
+/** The four normal attacks every character must have. */
 export const MOVE_NAMES = ['neutral', 'side', 'up', 'air'] as const;
 export type MoveName = (typeof MOVE_NAMES)[number];
 
+/**
+ * Four more attacks a character may have. One that is left out borrows one
+ * of the four main attacks, so older characters still work.
+ */
+export const EXTRA_MOVE_NAMES = ['down', 'dash', 'airUp', 'airDown'] as const;
+export type ExtraMoveName = (typeof EXTRA_MOVE_NAMES)[number];
+export type AnyMoveName = MoveName | ExtraMoveName;
+
+/** Which main attack an extra attack borrows when the character has none. */
+export const BORROWS: Record<ExtraMoveName, MoveName> = {
+  down: 'neutral',
+  dash: 'side',
+  airUp: 'up',
+  airDown: 'air',
+};
+
+/** The move slot of each attack name. */
+export const SLOT_OF: Record<AnyMoveName, number> = {
+  neutral: MoveSlot.Neutral,
+  side: MoveSlot.Side,
+  up: MoveSlot.Up,
+  air: MoveSlot.Air,
+  down: MoveSlot.Down,
+  dash: MoveSlot.Dash,
+  airUp: MoveSlot.AirUp,
+  airDown: MoveSlot.AirDown,
+};
+
+/** The newest character file format. Format 2 added the extra attacks and the super name. */
+export const FORMAT = 2;
+
+/**
+ * How an attack looks. This is only a picture: it never changes what the
+ * move does. Without one, the game picks a style from the hitbox.
+ */
+export const ATTACK_STYLES = ['punch', 'uppercut', 'kick', 'swing', 'headbutt', 'spin', 'slam'] as const;
+export type AttackStyle = (typeof ATTACK_STYLES)[number];
+
 /** A move exactly as the author wrote it, after range checks. */
 export interface MoveSpec {
+  /** Optional: how the attack looks. */
+  style?: AttackStyle;
   /** Percent. */
   damage: number;
   /** Tenths of a pixel per tick at 0% damage. */
@@ -109,6 +150,8 @@ export type SpecialDef =
 
 export interface CharacterDef {
   name: string;
+  /** What the super move is called on screen. Only a name: every super of a kind is the same. */
+  superName: string;
   author: string;
   colors: { body: string; trim: string };
   look: Look;
@@ -131,11 +174,33 @@ export interface CharacterDef {
   weight: number;
   /** Damage and knockback dealt, in percent. */
   powerMult: number;
-  moves: Record<MoveName, MoveDef>;
+  /** Every attack, including borrowed ones (a borrowed attack is the same object as the one it borrows). */
+  moves: Record<AnyMoveName, MoveDef>;
   special: SpecialDef;
+  /** The super move. It is the same for every character with the same kind of special. */
+  superMove: SuperDef;
+  /**
+   * For each move slot, the slot whose move it really is. A borrowed slot
+   * points at the slot it borrows from. Attack chains use this, so one move
+   * cannot be used twice in a chain under two names.
+   */
+  rootSlot: number[];
   /** The authored numbers, kept for the balance checks. */
-  spec: { moves: Record<MoveName, MoveSpec>; special: SpecialSpec };
+  spec: {
+    moves: Record<MoveName, MoveSpec>;
+    extra: Partial<Record<ExtraMoveName, MoveSpec>>;
+    special: SpecialSpec;
+  };
 }
+
+/**
+ * A super move, in simulation units. The same for everyone with the same
+ * kind of special, and it ignores power and weight, so it needs no budget.
+ */
+export type SuperDef =
+  | (MoveDef & { kind: 'rush'; speed: number })
+  | (MoveDef & { kind: 'rocket'; speed: number })
+  | (MoveDef & { kind: 'blast'; speed: number; size: number; life: number });
 
 /** Thrown when a character file breaks a rule. The message is for players. */
 export class CharacterError extends Error {}
@@ -230,7 +295,15 @@ function readMoveSpec(o: Obj, where: string, melee: boolean): MoveSpec {
       h: int(box, 'h', 4, 80, `${where}.hitbox`),
     };
   }
+  let style: AttackStyle | undefined;
+  if (o.style !== undefined) {
+    if (typeof o.style !== 'string' || !(ATTACK_STYLES as readonly string[]).includes(o.style)) {
+      throw new CharacterError(`${where}.style must be one of: ${ATTACK_STYLES.join(', ')}`);
+    }
+    style = o.style as AttackStyle;
+  }
   return {
+    ...(style ? { style } : {}),
     damage: int(o, 'damage', 1, 30, where),
     knockback: int(o, 'knockback', 0, 80, where),
     growth: int(o, 'growth', 0, 150, where),
@@ -263,6 +336,13 @@ function readSpecialSpec(raw: unknown): SpecialSpec {
   }
   throw new CharacterError(`${where}.template must be "dash", "leap" or "projectile"`);
 }
+
+/** What a super is called when the character does not name it. */
+const DEFAULT_SUPER_NAMES: Record<SpecialSpec['template'], string> = {
+  dash: 'JUNK RUSH',
+  leap: 'ROCKET UPPERCUT',
+  projectile: 'MEGA BLAST',
+};
 
 /** Turn authored numbers into the units the simulation uses. */
 function buildMove(spec: MoveSpec, reachMult: number): MoveDef {
@@ -301,10 +381,75 @@ function buildSpecial(spec: SpecialSpec, reachMult: number): SpecialDef {
   };
 }
 
+/**
+ * The three supers, one for each kind of special. Every character with the
+ * same kind of special gets exactly the same super, whatever their stats.
+ */
+export const SUPER_MOVES: Record<SpecialSpec['template'], SuperDef> = {
+  dash: {
+    ...buildMove(
+      {
+        damage: 16, knockback: 58, growth: 58, angle: [80, 45],
+        hitbox: { x: 18, y: 24, w: 36, h: 40 },
+        startup: 10, active: 16, recovery: 30,
+      },
+      100,
+    ),
+    kind: 'rush',
+    speed: tenths(70),
+  },
+  leap: {
+    ...buildMove(
+      {
+        damage: 16, knockback: 62, growth: 58, angle: [15, 100],
+        hitbox: { x: 6, y: 40, w: 36, h: 56 },
+        startup: 7, active: 14, recovery: 34,
+      },
+      100,
+    ),
+    kind: 'rocket',
+    speed: tenths(75),
+  },
+  projectile: {
+    ...buildMove(
+      {
+        damage: 15, knockback: 56, growth: 55, angle: [80, 40],
+        hitbox: { x: 0, y: 0, w: 0, h: 0 },
+        startup: 14, active: 1, recovery: 32,
+      },
+      100,
+    ),
+    kind: 'blast',
+    speed: tenths(50),
+    size: 28 * FP,
+    life: 90,
+  },
+};
+
+/** A swing of a bat item: the same for everyone, whatever their stats. */
+export const BAT_MOVE: MoveDef = buildMove(
+  {
+    damage: 12, knockback: 38, growth: 70, angle: [80, 45],
+    hitbox: { x: 26, y: 24, w: 34, h: 24 },
+    startup: 9, active: 4, recovery: 18,
+  },
+  100,
+);
+
+/** Throwing a bomb item. It has no hitbox of its own: the bomb does the hitting. */
+export const TOSS_MOVE: MoveDef = buildMove(
+  {
+    damage: 1, knockback: 0, growth: 0, angle: [1, 0],
+    hitbox: { x: 0, y: 0, w: 0, h: 0 },
+    startup: 6, active: 1, recovery: 14,
+  },
+  100,
+);
+
 /** Check a character file and build the character. Throws CharacterError. */
 export function loadCharacter(raw: unknown): CharacterDef {
   const o = asObj(raw, 'character');
-  if (o.format !== 1) throw new CharacterError('character.format must be 1');
+  if (o.format !== 1 && o.format !== FORMAT) throw new CharacterError(`character.format must be 1 or ${FORMAT}`);
 
   const statsRaw = asObj(o.stats, 'stats');
   const stats = {} as Stats;
@@ -324,13 +469,39 @@ export function loadCharacter(raw: unknown): CharacterDef {
   const reachMult = 83 + idiv(stats.reach * 11, 10);
 
   const moveSpecs = {} as Record<MoveName, MoveSpec>;
-  const moves = {} as Record<MoveName, MoveDef>;
+  const moves = {} as Record<AnyMoveName, MoveDef>;
   for (const name of MOVE_NAMES) {
     const where = `moves.${name}`;
     moveSpecs[name] = readMoveSpec(asObj(movesRaw[name], where), where, true);
     moves[name] = buildMove(moveSpecs[name], reachMult);
   }
+  const extraSpecs: Partial<Record<ExtraMoveName, MoveSpec>> = {};
+  const rootSlot: number[] = [];
+  for (const name of MOVE_NAMES) rootSlot[SLOT_OF[name]] = SLOT_OF[name];
+  for (const name of EXTRA_MOVE_NAMES) {
+    const where = `moves.${name}`;
+    if (movesRaw[name] === undefined) {
+      // Not given: borrow the main attack.
+      moves[name] = moves[BORROWS[name]];
+      rootSlot[SLOT_OF[name]] = SLOT_OF[BORROWS[name]];
+      continue;
+    }
+    if (o.format === 1) throw new CharacterError(`${where} needs character.format ${FORMAT}`);
+    const spec = readMoveSpec(asObj(movesRaw[name], where), where, true);
+    extraSpecs[name] = spec;
+    moves[name] = buildMove(spec, reachMult);
+    rootSlot[SLOT_OF[name]] = SLOT_OF[name];
+  }
+  rootSlot[MoveSlot.Special] = MoveSlot.Special;
+  rootSlot[MoveSlot.Super] = MoveSlot.Super;
+  rootSlot[MoveSlot.Bat] = MoveSlot.Bat;
+  rootSlot[MoveSlot.Toss] = MoveSlot.Toss;
   const specialSpec = readSpecialSpec(o.special);
+  let superName = DEFAULT_SUPER_NAMES[specialSpec.template];
+  if (o.super !== undefined) {
+    if (o.format === 1) throw new CharacterError(`super needs character.format ${FORMAT}`);
+    superName = text(asObj(o.super, 'super'), 'name', 20, 'super');
+  }
 
   const runSpeed = 316 + stats.speed * 22;
   // Heavy fighters fall only a little faster. Testing showed that falling
@@ -346,6 +517,7 @@ export function loadCharacter(raw: unknown): CharacterDef {
 
   return {
     name,
+    superName,
     author: text(o, 'author', 40, 'character'),
     colors: { body: color(colors, 'body', 'colors'), trim: color(colors, 'trim', 'colors') },
     look: readLook(o.look, lookSeed),
@@ -367,22 +539,30 @@ export function loadCharacter(raw: unknown): CharacterDef {
     powerMult: 86 + idiv(stats.power * 2, 3),
     moves,
     special: buildSpecial(specialSpec, reachMult),
-    spec: { moves: moveSpecs, special: specialSpec },
+    superMove: SUPER_MOVES[specialSpec.template],
+    rootSlot,
+    spec: { moves: moveSpecs, extra: extraSpecs, special: specialSpec },
   };
 }
 
 /** Turn a character back into the plain file form, to save it or send it. */
 export function toRaw(c: CharacterDef): Record<string, unknown> {
-  return {
-    format: 1,
+  const extra = Object.keys(c.spec.extra).length > 0;
+  const named = c.superName !== DEFAULT_SUPER_NAMES[c.spec.special.template];
+  // Only use the new format when needed, so older copies of the game can
+  // still read characters that use nothing new.
+  const raw: Record<string, unknown> = {
+    format: extra || named ? FORMAT : 1,
     name: c.name,
     author: c.author,
     colors: { ...c.colors },
     look: { ...c.look },
     stats: { ...c.stats },
-    moves: structuredClone(c.spec.moves),
+    moves: { ...structuredClone(c.spec.moves), ...structuredClone(c.spec.extra) },
     special: structuredClone(c.spec.special),
   };
+  if (named) raw.super = { name: c.superName };
+  return raw;
 }
 
 /** The move in a slot, or null for MoveSlot.None. */
@@ -396,8 +576,22 @@ export function getMove(c: CharacterDef, slot: number): MoveDef | null {
       return c.moves.up;
     case MoveSlot.Air:
       return c.moves.air;
+    case MoveSlot.Down:
+      return c.moves.down;
+    case MoveSlot.Dash:
+      return c.moves.dash;
+    case MoveSlot.AirUp:
+      return c.moves.airUp;
+    case MoveSlot.AirDown:
+      return c.moves.airDown;
     case MoveSlot.Special:
       return c.special;
+    case MoveSlot.Super:
+      return c.superMove;
+    case MoveSlot.Bat:
+      return BAT_MOVE;
+    case MoveSlot.Toss:
+      return TOSS_MOVE;
     default:
       return null;
   }

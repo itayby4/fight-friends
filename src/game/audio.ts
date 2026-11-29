@@ -81,15 +81,20 @@ export function playMenuStart(): void {
   tone('square', 880, 880, 0.14, 0.35, 0.16);
 }
 
-/** Play the sounds for this tick's events. */
-export function playEvents(events: readonly SimEvent[]): void {
+/**
+ * Play the sounds for this tick's events.
+ * @param comboOf how many hits a fighter has taken in the current combo, so
+ *   each hit of a combo rings a little higher
+ */
+export function playEvents(events: readonly SimEvent[], comboOf: (player: number) => number = () => 1): void {
   if (!audio) return;
   for (const e of events) {
     switch (e.type) {
       case 'hit': {
         const big = Math.min(1, e.power / 150);
-        crunch(0.08 + big * 0.12, 0.6 + big * 0.4, 'lowpass', 1800 - big * 900);
-        tone('square', 220 - big * 100, 60, 0.1 + big * 0.1, 0.5);
+        const rise = 1 + Math.min(8, Math.max(0, comboOf(e.player) - 1)) * 0.12;
+        crunch(0.08 + big * 0.12, 0.6 + big * 0.4, 'lowpass', (1800 - big * 900) * rise);
+        tone('square', (220 - big * 100) * rise, 60 * rise, 0.1 + big * 0.1, 0.5);
         break;
       }
       case 'block':
@@ -115,6 +120,22 @@ export function playEvents(events: readonly SimEvent[]): void {
         break;
       case 'shoot':
         tone('square', 900, 300, 0.12, 0.25);
+        break;
+      case 'super':
+        tone('sawtooth', 200, 1200, 0.35, 0.45);
+        tone('square', 600, 1800, 0.3, 0.3, 0.1);
+        crunch(0.3, 0.5, 'highpass', 2500);
+        break;
+      case 'boom':
+        crunch(0.7, 1, 'lowpass', 700);
+        tone('sawtooth', 160, 30, 0.6, 0.6);
+        break;
+      case 'item':
+        tone('square', 660, 990, 0.08, 0.3);
+        tone('square', 990, 1320, 0.08, 0.3, 0.08);
+        break;
+      case 'ledge':
+        tone('square', 500, 700, 0.05, 0.2);
         break;
       case 'dodge':
         crunch(0.12, 0.15, 'bandpass', 1200);

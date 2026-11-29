@@ -1,35 +1,56 @@
 {
-  "format": 1,
+  "format": 2,
   "name": "Zippy",
   "author": "Fight Friends",
   "colors": { "body": "#22b8cf", "trim": "#f783ac" },
   "look": { "skin": "brown", "hair": "spiky", "hairColor": "teal", "face": "visor", "headwear": "antenna", "outfit": "tank" },
   "stats": { "speed": 22, "power": 12, "weight": 12, "jump": 24, "reach": 14, "size": 16 },
+  "super": { "name": "ZAP STORM" },
   "moves": {
     "neutral": {
-      "damage": 3, "knockback": 14, "growth": 8, "angle": [90, 35],
+      "damage": 4, "knockback": 14, "growth": 8, "angle": [90, 35],
       "hitbox": { "x": 16, "y": 20, "w": 18, "h": 14 },
       "startup": 3, "active": 2, "recovery": 8
     },
     "side": {
-      "damage": 7, "knockback": 28, "growth": 44, "angle": [85, 45],
+      "damage": 9, "knockback": 30, "growth": 52, "angle": [85, 45],
       "hitbox": { "x": 20, "y": 20, "w": 24, "h": 16 },
       "startup": 7, "active": 3, "recovery": 14
     },
     "up": {
-      "damage": 5, "knockback": 24, "growth": 32, "angle": [10, 100],
+      "damage": 6, "knockback": 24, "growth": 34, "angle": [10, 100],
       "hitbox": { "x": 0, "y": 42, "w": 22, "h": 18 },
       "startup": 4, "active": 4, "recovery": 10
     },
     "air": {
-      "damage": 4, "knockback": 20, "growth": 28, "angle": [70, 70],
+      "damage": 5, "knockback": 20, "growth": 30, "angle": [70, 70],
       "hitbox": { "x": 12, "y": 16, "w": 22, "h": 22 },
       "startup": 4, "active": 4, "recovery": 10
+    },
+    "down": {
+      "style": "kick", "damage": 4, "knockback": 18, "growth": 20, "angle": [60, 50],
+      "hitbox": { "x": 18, "y": 5, "w": 26, "h": 10 },
+      "startup": 4, "active": 4, "recovery": 11
+    },
+    "dash": {
+      "style": "punch", "damage": 5, "knockback": 22, "growth": 30, "angle": [80, 45],
+      "hitbox": { "x": 18, "y": 22, "w": 22, "h": 16 },
+      "startup": 5, "active": 3, "recovery": 15
+    },
+    "airUp": {
+      "style": "kick", "damage": 4, "knockback": 22, "growth": 28, "angle": [10, 100],
+      "hitbox": { "x": 0, "y": 40, "w": 22, "h": 18 },
+      "startup": 4, "active": 3, "recovery": 9
+    },
+    "airDown": {
+      "style": "kick", "damage": 5, "knockback": 18, "growth": 22, "angle": [30, -80],
+      "hitbox": { "x": 2, "y": -2, "w": 20, "h": 16 },
+      "startup": 7, "active": 5, "recovery": 12
     }
   },
   "special": {
     "template": "projectile",
-    "damage": 5, "knockback": 16, "growth": 14, "angle": [90, 30],
+    "damage": 7, "knockback": 20, "growth": 18, "angle": [90, 30],
     "startup": 12, "recovery": 22,
     "speed": 45, "size": 10, "life": 70
   }

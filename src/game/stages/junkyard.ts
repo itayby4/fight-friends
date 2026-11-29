@@ -14,6 +14,9 @@ export const junkyard: StageDef = {
   spawns: [
     { x: fromPx(230), y: fromPx(260) },
     { x: fromPx(410), y: fromPx(260) },
+    // Players 3 and 4 start on the low platforms.
+    { x: fromPx(215), y: fromPx(200) },
+    { x: fromPx(425), y: fromPx(200) },
   ],
   respawnY: fromPx(90),
 };
