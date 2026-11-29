@@ -49,6 +49,15 @@ const strips = import.meta.glob<string>('../../characters/**/anim/*.png', {
   import: 'default',
 });
 
+// A character folder may also hold a shot.png: the picture of its special's
+// projectile, facing right (Itay's cat, for example).
+const shots = import.meta.glob<string>('../../characters/**/shot.png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const shotByCharacter = new Map<CharacterDef, HTMLImageElement>();
+
 interface Loaded {
   sheet: Sheet;
   /** Folder address, to find the strips. */
@@ -79,8 +88,37 @@ export function videoLookOn(): boolean {
 
 /** Tell the game which character folder a character came from. */
 export function setClipFolder(c: CharacterDef, id: string): void {
+  const shot = Object.entries(shots).find(([path]) => path.endsWith(`/characters/${id}/shot.png`));
+  // Tests load the roster outside a browser, where there are no pictures.
+  if (shot && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.src = shot[1];
+    shotByCharacter.set(c, img);
+  }
   const found = byId.get(id);
   byCharacter.set(c, found ? { ...found, images: new Map() } : null);
+}
+
+/**
+ * Draw a character's own shot picture over its projectile, if it has one.
+ * The picture is only looks: the hit box is the same small square as always.
+ * @param x, y the projectile's middle in pixels
+ * @param size the projectile's size in pixels
+ * @returns false if the character has no shot picture
+ */
+export function drawShot(ctx: Ctx, c: CharacterDef, x: number, y: number, size: number, dir: number, tick: number): boolean {
+  const img = shotByCharacter.get(c);
+  if (!img || !img.complete || img.naturalWidth === 0) return false;
+  // Drawn bigger than the box so it reads; a little bob makes it feel alive.
+  const w = size * 2.4;
+  const h = (w * img.naturalHeight) / img.naturalWidth;
+  ctx.save();
+  ctx.translate(x, y + Math.sin(tick * 0.6) * 0.8);
+  ctx.scale(dir, 1);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, -w * 0.55, -h / 2, w, h);
+  ctx.restore();
+  return true;
 }
 
 /** True if this character has video frames (whether or not the look is on). */

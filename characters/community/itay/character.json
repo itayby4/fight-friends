@@ -1,0 +1,57 @@
+{
+  "format": 2,
+  "name": "Itay",
+  "author": "Itay",
+  "colors": { "body": "#26355d", "trim": "#ffa94d" },
+  "look": { "skin": "light", "hair": "afro", "hairColor": "brown", "face": "beard", "headwear": "none", "outfit": "tee" },
+  "stats": { "speed": 18, "power": 14, "weight": 14, "jump": 22, "reach": 18, "size": 14 },
+  "super": { "name": "CAT-ASTROPHE" },
+  "moves": {
+    "neutral": {
+      "style": "punch", "damage": 4, "knockback": 18, "growth": 12, "angle": [-60, 50],
+      "hitbox": { "x": 18, "y": 26, "w": 20, "h": 14 },
+      "startup": 3, "active": 2, "recovery": 8
+    },
+    "side": {
+      "style": "swing", "damage": 12, "knockback": 32, "growth": 60, "angle": [85, 45],
+      "hitbox": { "x": 20, "y": 34, "w": 30, "h": 22 },
+      "startup": 8, "active": 4, "recovery": 18
+    },
+    "up": {
+      "style": "swing", "damage": 8, "knockback": 28, "growth": 40, "angle": [10, 100],
+      "hitbox": { "x": 2, "y": 52, "w": 26, "h": 20 },
+      "startup": 6, "active": 4, "recovery": 12
+    },
+    "air": {
+      "style": "kick", "damage": 7, "knockback": 24, "growth": 36, "angle": [-80, 40],
+      "hitbox": { "x": -16, "y": 20, "w": 26, "h": 22 },
+      "startup": 4, "active": 4, "recovery": 10
+    },
+    "down": {
+      "style": "kick", "damage": 5, "knockback": 20, "growth": 26, "angle": [30, 70],
+      "hitbox": { "x": 16, "y": 4, "w": 30, "h": 10 },
+      "startup": 5, "active": 3, "recovery": 14
+    },
+    "dash": {
+      "style": "swing", "damage": 7, "knockback": 26, "growth": 36, "angle": [-70, 50],
+      "hitbox": { "x": -10, "y": 24, "w": 24, "h": 20 },
+      "startup": 6, "active": 4, "recovery": 18
+    },
+    "airUp": {
+      "style": "swing", "damage": 5, "knockback": 22, "growth": 30, "angle": [0, 100],
+      "hitbox": { "x": 0, "y": 44, "w": 34, "h": 18 },
+      "startup": 5, "active": 5, "recovery": 10
+    },
+    "airDown": {
+      "style": "slam", "damage": 7, "knockback": 20, "growth": 28, "angle": [10, -90],
+      "hitbox": { "x": 0, "y": -2, "w": 24, "h": 18 },
+      "startup": 8, "active": 4, "recovery": 15
+    }
+  },
+  "special": {
+    "template": "projectile",
+    "damage": 8, "knockback": 22, "growth": 28, "angle": [80, 40],
+    "startup": 12, "recovery": 20,
+    "speed": 40, "size": 12, "life": 60
+  }
+}

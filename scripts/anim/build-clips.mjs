@@ -33,6 +33,9 @@ if (!clipDir || !charDir) {
 const PX = 3;
 /** How tall the standing fighter is, compared with its hit box. */
 const HEIGHT_FACTOR = Number(factorArg ?? 1.05);
+/** Optional hand fixes: swap a picked video frame for another, per clip. */
+const swapFile = join(clipDir, 'swaps.json');
+const SWAPS = existsSync(swapFile) ? JSON.parse(readFileSync(swapFile, 'utf8')) : {};
 
 /**
  * What each clip is, and how to find its peak:
@@ -402,6 +405,10 @@ function buildClip(name, spec, file) {
   if (spec.hang) meta.hang = true;
 
   pick = [...new Set(tidy(pick))].sort((x, y) => x - y);
+  // Hand fixes from swaps.json in the clips folder: { "jump": { "37": 38 } }
+  // puts video frame 38 where frame 37 was picked (for a blurry frame).
+  const swap = SWAPS[name] ?? {};
+  pick = pick.map((i) => (swap[i] !== undefined ? Number(swap[i]) : i));
   if (meta.a !== undefined) {
     // Tidying may have moved frames: find the peak again by its video frame.
     const at = pick.indexOf(peakFrame);

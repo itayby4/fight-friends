@@ -17,7 +17,7 @@ import {
 } from '../sim/sim';
 import { Action, Winner, type FighterState, type Rect, type SimState } from '../sim/types';
 import { animate, drawSmear } from './animator';
-import { drawClipFighter, hasClips, videoLookOn } from './clips';
+import { drawClipFighter, drawShot, hasClips, videoLookOn } from './clips';
 import { visibleCombos } from './combocounter';
 import { drawEffects, shakeOffset } from './effects';
 import { drawHeld, drawItems } from './items';
@@ -336,6 +336,8 @@ function drawProjectiles(ctx: Ctx, s: SimState, cfg: MatchConfig): void {
     const shot = p.big ? c.superMove : c.special;
     if (shot.kind !== 'projectile' && shot.kind !== 'blast') continue;
     const box = projectileBox(p.x, p.y, shot.size);
+    // A character with its own shot picture (a cat, a can...) shows that instead.
+    if (!p.big && drawShot(ctx, c, p.x / FP, p.y / FP, shot.size / FP, p.vx < 0 ? -1 : 1, s.tick)) continue;
     const grow = (r: Rect, by: number): Rect => ({
       left: r.left - by,
       top: r.top - by,
