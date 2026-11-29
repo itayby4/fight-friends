@@ -11,6 +11,7 @@ import {
   MATCH_TICKS,
   projectileBox,
   METER_MAX,
+  placings,
   SHIELD_MAX,
   type MatchConfig,
 } from '../sim/sim';
@@ -381,15 +382,22 @@ function damageColor(tenths: number): string {
   return '#ffffff';
 }
 
-/** Where each player's panel sits along the bottom of the screen. */
-const HUD_CENTERS = [200, 440];
+/** Where each player's panel sits along the bottom of the screen, for 2, 3 or 4 players. */
+function hudCenters(players: number): number[] {
+  if (players >= 4) return [80, 240, 400, 560];
+  if (players === 3) return [120, 320, 520];
+  return [200, 440];
+}
 
 function drawHud(ctx: Ctx, s: SimState, cfg: MatchConfig, net: NetView | null): void {
-  const centers = HUD_CENTERS;
+  const centers = hudCenters(s.fighters.length);
   for (let i = 0; i < s.fighters.length; i++) {
     const f = s.fighters[i];
     const c = cfg.chars[i];
     const cx = centers[i];
+    ctx.save();
+    // Out of stocks: the panel fades.
+    if (f.stocks <= 0) ctx.globalAlpha = 0.45;
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(cx - 51, 313, 102, 42);
     ctx.fillStyle = c.colors.body;
@@ -417,6 +425,8 @@ function drawHud(ctx: Ctx, s: SimState, cfg: MatchConfig, net: NetView | null): 
     ctx.fillStyle = full ? (s.tick & 8 ? '#ffffff' : '#ffd43b') : '#ff922b';
     ctx.fillRect(cx - 47, 350, Math.round((94 * f.meter) / METER_MAX), 3);
     if (full) label(ctx, 'SUPER!', cx + 30, 322, 8, s.tick & 8 ? '#ffffff' : '#ffd43b');
+    if (f.stocks <= 0) label(ctx, 'OUT', cx, 336, 16, '#ff6b6b');
+    ctx.restore();
   }
 }
 
@@ -458,11 +468,13 @@ export function drawMatch(
   if (debug) drawDebug(ctx, s, cfg);
   ctx.restore();
   drawHud(ctx, s, cfg, net);
-  drawCombos(ctx, cfg, HUD_CENTERS);
+  drawCombos(ctx, cfg, hudCenters(s.fighters.length));
   // The clock, counting down. It turns red for the last ten seconds.
   const left = Math.max(0, Math.ceil((MATCH_TICKS - s.tick) / 60));
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  label(ctx, time, SCREEN_W / 2, 334, 14, left <= 10 ? '#ff6b6b' : '#ffffff');
+  // With three players the middle panel sits where the clock was, so it moves up.
+  const clockY = s.fighters.length === 3 ? 12 : 334;
+  label(ctx, time, SCREEN_W / 2, clockY, 14, left <= 10 ? '#ff6b6b' : '#ffffff');
   if (net?.desynced) label(ctx, 'OUT OF SYNC: PLEASE RESTART THE MATCH', SCREEN_W / 2, 20, 11, '#ff6b6b');
   else if (net?.stalled) label(ctx, 'WAITING FOR YOUR FRIEND...', SCREEN_W / 2, 20, 11, '#ffffff');
 
@@ -481,6 +493,14 @@ export function drawMatch(
       s.winner === Winner.Draw ? 'DRAW!' : `${cfg.chars[s.winner].name.toUpperCase()} WINS!`;
     const color = s.winner === Winner.Draw ? '#ffffff' : cfg.chars[s.winner].colors.trim;
     label(ctx, text, SCREEN_W / 2, 145, 34, color);
+    if (s.fighters.length > 2) {
+      // The places, in order.
+      const places = placings(s);
+      const order = places.map((_, i) => i).sort((a, b) => places[a] - places[b]);
+      const words = ['1ST', '2ND', '3RD', '4TH'];
+      const line = order.map((i) => `${words[places[i] - 1]} ${cfg.chars[i].name.toUpperCase()}`).join('   ');
+      label(ctx, line, SCREEN_W / 2, 164, 9, '#ffffff');
+    }
     const watch = canReplay ? (isTouch ? '    REPLAY: WATCH IT' : '    R: WATCH IT AGAIN') : '';
     const again = (isTouch ? 'FIGHT: AGAIN    MENU: TITLE' : 'ENTER: FIGHT AGAIN    ESC: TITLE') + watch;
     label(ctx, again, SCREEN_W / 2, 180, 11, '#ffffff');
@@ -566,6 +586,31 @@ export function drawStatBars(ctx: Ctx, c: CharacterDef, cx: number, top: number)
   });
 }
 
+/** One player on the title screen: who plays, and with which fighter. */
+export interface TitleCard {
+  c: CharacterDef;
+  /** 1 to 4. */
+  player: number;
+  /** The keys that change this card's fighter. */
+  keys: string;
+  /** "A PERSON", "THE HARD COMPUTER" and so on. */
+  who: string;
+}
+
+/** A small card for three or four players: no stat bars. */
+function drawSmallPick(ctx: Ctx, card: TitleCard, cx: number, frame: number): void {
+  const top = 84;
+  ctx.fillStyle = OUTLINE;
+  ctx.fillRect(cx - 71, top - 1, 142, 172);
+  ctx.fillStyle = 'rgba(58,37,80,0.9)';
+  ctx.fillRect(cx - 70, top, 140, 170);
+  label(ctx, `PLAYER ${card.player}`, cx, top + 9, 9, '#b9a7d6');
+  label(ctx, card.keys, cx, top + 20, 7, '#b9a7d6');
+  label(ctx, `< ${card.c.name.toUpperCase()} >`, cx, top + 34, 10, card.c.colors.trim);
+  drawFighterArt(ctx, card.c, idlePose(card.c, frame), cx, top + 128, card.player % 2 === 1 ? 1 : -1, false);
+  label(ctx, card.who, cx, top + 150, 7, card.who === 'A PERSON' ? '#b9a7d6' : '#ffd43b');
+}
+
 /** One player's fighter choice on the title screen. */
 function drawPick(
   ctx: Ctx,
@@ -592,24 +637,32 @@ function drawPick(
 export function drawTitle(
   ctx: Ctx,
   frame: number,
-  picks: readonly CharacterDef[],
+  cards: readonly TitleCard[],
   stage: StageInfo,
   rejectedCount: number,
   notice: string,
-  cpuLabel: string,
   items = false,
+  extraHint = '',
 ): void {
+  const picks = cards.map((card) => card.c);
+  const cpuLabel = cards[1].who === 'A PERSON' ? '' : cards[1].who.replace(/^THE /, '');
   drawBackground(ctx, stage);
   const bounce = Math.floor(frame / 20) % 2;
   label(ctx, 'FIGHT', 222, 40 + bounce, 46, '#ff5d8f');
   label(ctx, 'FRIENDS', 400, 40 - bounce, 46, '#ffd43b');
   label(ctx, 'EVERY FIGHTER GETS THE SAME 100 POINTS', SCREEN_W / 2, 72, 9, '#b9a7d6');
 
-  drawPick(ctx, picks[0], 200, 1, 'A / D', frame);
-  drawPick(ctx, picks[1], 440, 2, 'LEFT / RIGHT', frame);
-  const who = cpuLabel ? `PLAYER 2 IS THE ${cpuLabel}` : 'PLAYER 2 IS A PERSON';
-  label(ctx, `${who}   (P: CHANGE)`, 440, 262, 8, cpuLabel ? '#ffd43b' : '#b9a7d6');
-  label(ctx, 'VS', SCREEN_W / 2, 168, 20, '#ffffff');
+  if (cards.length > 2) {
+    const step = SCREEN_W / cards.length;
+    cards.forEach((card, i) => drawSmallPick(ctx, card, step * (i + 0.5), frame));
+  } else {
+    drawPick(ctx, picks[0], 200, 1, 'A / D', frame);
+    drawPick(ctx, picks[1], 440, 2, 'LEFT / RIGHT', frame);
+    const who = cpuLabel ? `PLAYER 2 IS THE ${cpuLabel}` : 'PLAYER 2 IS A PERSON';
+    label(ctx, `${who}   (P: CHANGE)`, 440, 262, 8, cpuLabel ? '#ffd43b' : '#b9a7d6');
+    label(ctx, 'VS', SCREEN_W / 2, 168, 20, '#ffffff');
+  }
+  if (extraHint) label(ctx, extraHint, SCREEN_W / 2, 314, 7, '#b9a7d6');
 
   label(ctx, `STAGE: < ${stage.def.name.toUpperCase()} >  W / S`, 200, 262, 9, '#ffffff');
   label(ctx, `ITEMS: ${items ? 'ON' : 'OFF'}  (${isTouch ? 'ITEMS' : 'T'})`, SCREEN_W / 2, 270, 8, items ? '#ffd43b' : '#b9a7d6');

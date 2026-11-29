@@ -20,7 +20,7 @@ import {
   type OnlineMatch,
 } from './online';
 import { drawFighterArt } from './puppet';
-import { drawHelp, drawMatch, drawTitle, SCREEN_H, SCREEN_W } from './render';
+import { drawHelp, drawMatch, drawTitle, SCREEN_H, SCREEN_W, type TitleCard } from './render';
 import { idlePose, poseOf } from './sprites';
 import { rejected, roster } from './roster';
 import { stages, type StageInfo } from './stages';
@@ -43,12 +43,13 @@ const ctx = canvas.getContext('2d')!;
 ctx.scale(RES, RES);
 ctx.imageSmoothingEnabled = false;
 
-/** Which fighter each player has picked, as a position in the roster. */
-const picks = [0, Math.min(1, roster.length - 1)];
+/** Which fighter each of the four players has picked, as a position in the roster. */
+const picks = [0, 1, 2, 3].map((i) => i % roster.length);
 let stagePick = 0;
 /** Items drop into local matches when on. */
 let itemsOn = false;
-let cfg: MatchConfig = makeConfig();
+/** The match being played, or the last one. Set below, once the player choices exist. */
+let cfg = {} as MatchConfig;
 let stage: StageInfo = stages[0];
 let state: SimState | null = null;
 /** The online match being played, if any. */
@@ -58,7 +59,7 @@ let notice = '';
 let debug = false;
 let helpOpen = false;
 let paused = false;
-/** Both players' buttons for every tick of the last match, to watch it again. */
+/** Every player's buttons for every tick of the last match, to watch it again. */
 let recording: number[][] = [];
 /** Which tick of the recording is playing, or -1 when not watching a replay. */
 let replayAt = -1;
@@ -73,14 +74,35 @@ const CPU_LEVELS = [
 ];
 // On a phone there is no room for a second player, so start against the computer.
 let cpuLevel = isTouch ? 2 : 0;
-let cpu: ((s: SimState) => number) | null = null;
+
+/**
+ * Players 3 and 4: off, the computer at some strength, or a person with a
+ * gamepad (pads 3 and 4).
+ */
+const EXTRA_MODES = ['', 'EASY COMPUTER', 'NORMAL COMPUTER', 'HARD COMPUTER', 'GAMEPAD'];
+const EXTRA_MISTAKES = [0, 65, 40, 12, 0];
+const extraMode = [0, 0];
+
+/** The players in the match, as their numbers on the title screen (0 to 3). */
+function matchSlots(): number[] {
+  const slots = [0, 1];
+  if (extraMode[0] > 0) slots.push(2);
+  if (extraMode[1] > 0) slots.push(3);
+  return slots;
+}
+
+/** For each player in the match: a computer player, or null for a person. */
+let cpus: (((s: SimState) => number) | null)[] = [];
+/** The title screen number of each player in the match. */
+let slotsInMatch: number[] = [0, 1];
+cfg = makeConfig();
 /** While developing: a computer for player 1 too, to watch two bots fight. */
 let demoCpu: ((s: SimState) => number) | null = null;
 
 function makeConfig(): MatchConfig {
   return {
     stage: stages[stagePick].def,
-    chars: [roster[picks[0]], roster[picks[1]]],
+    chars: matchSlots().map((slot) => roster[picks[slot]]),
     items: itemsOn,
     // A new seed for every match; a replay reuses the same config, so the same drops.
     seed: (Date.now() & 0x7fffffff) | 1,
@@ -104,8 +126,14 @@ function startMatch(): void {
   paused = false;
   recording = [];
   replayAt = -1;
-  const level = CPU_LEVELS[cpuLevel];
-  cpu = cpuLevel > 0 ? makeSmartBot(1, cfg, makeRng(Date.now()), level.mistakes) : null;
+  slotsInMatch = matchSlots();
+  const rng = makeRng(Date.now());
+  cpus = slotsInMatch.map((slot, i) => {
+    if (slot === 1 && cpuLevel > 0) return makeSmartBot(i, cfg, rng, CPU_LEVELS[cpuLevel].mistakes);
+    const mode = slot >= 2 ? extraMode[slot - 2] : 0;
+    if (mode >= 1 && mode <= 3) return makeSmartBot(i, cfg, rng, EXTRA_MISTAKES[mode]);
+    return null;
+  });
   demoCpu = null;
   notice = '';
   clearScene();
@@ -205,7 +233,14 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyT') {
       itemsOn = !itemsOn;
       playMenuMove();
-    }
+    } else if (e.code === 'Digit3' || e.code === 'Digit4') {
+      const k = e.code === 'Digit3' ? 0 : 1;
+      extraMode[k] = (extraMode[k] + 1) % EXTRA_MODES.length;
+      playMenuMove();
+    } else if (e.code === 'KeyZ') changePick(2, -1);
+    else if (e.code === 'KeyX') changePick(2, 1);
+    else if (e.code === 'Comma') changePick(3, -1);
+    else if (e.code === 'Period') changePick(3, 1);
     else if (e.code === 'Enter') startMatch();
   } else if (e.code === 'KeyR' && state.winner !== Winner.None && !online) {
     // Watch the match again from the start.
@@ -238,10 +273,16 @@ function tick(): void {
     let inputs: number[];
     if (replayAt >= 0) {
       // The fight is exact, so the same buttons replay the same match.
-      inputs = recording[replayAt] ?? [0, 0];
+      inputs = recording[replayAt] ?? cfg.chars.map(() => 0);
       replayAt++;
     } else {
-      inputs = [demoCpu ? demoCpu(state) : readInput(0), cpu ? cpu(state) : readInput(1)];
+      const now = state;
+      // Players 3 and 4 with a gamepad use pads 3 and 4.
+      inputs = slotsInMatch.map((slot, i) => {
+        if (i === 0 && demoCpu) return demoCpu(now);
+        const bot = cpus[i];
+        return bot ? bot(now) : readInput(slot);
+      });
       recording.push(inputs);
     }
     step(state, inputs, cfg, events);
@@ -272,8 +313,15 @@ function draw(): void {
   } else if (helpOpen) {
     drawHelp(ctx, stages[stagePick]);
   } else {
-    const chosen = [roster[picks[0]], roster[picks[1]]];
-    drawTitle(ctx, frame, chosen, stages[stagePick], rejected.length, notice, CPU_LEVELS[cpuLevel].label, itemsOn);
+    const cards: TitleCard[] = matchSlots().map((slot) => {
+      const mode = slot >= 2 ? EXTRA_MODES[extraMode[slot - 2]] : slot === 1 ? CPU_LEVELS[cpuLevel].label : '';
+      const keys = ['A / D', 'LEFT / RIGHT', 'Z / X', ', / .'][slot];
+      return { c: roster[picks[slot]], player: slot + 1, keys, who: mode ? `THE ${mode}` : 'A PERSON' };
+    });
+    const extraHint = isTouch
+      ? 'P3 / P4: ADD COMPUTER PLAYERS'
+      : '3 / 4: ADD PLAYER 3 OR 4 (COMPUTER OR GAMEPAD)    P: PLAYER 2';
+    drawTitle(ctx, frame, cards, stages[stagePick], rejected.length, notice, itemsOn, extraHint);
   }
 }
 
@@ -320,10 +368,14 @@ if (import.meta.env.DEV) {
         (await import('./animlab')).hideLab();
       },
       /** Start a match between two computer players (picks are roster positions). */
-      demo(p1 = 0, p2 = 1, stageIndex = 0, items = false) {
+      demo(p1 = 0, p2 = 1, stageIndex = 0, items = false, p3 = -1, p4 = -1) {
         itemsOn = items;
         picks[0] = p1;
         picks[1] = p2;
+        extraMode[0] = p3 >= 0 ? 3 : 0;
+        extraMode[1] = p4 >= 0 ? 3 : 0;
+        if (p3 >= 0) picks[2] = p3;
+        if (p4 >= 0) picks[3] = p4;
         stagePick = stageIndex;
         cpuLevel = 3;
         startMatch();

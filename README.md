@@ -44,6 +44,9 @@ move cost formula has a known problem (see "Open problem" in
   game animates it. A character without one is drawn from a built-in kit of
   parts (skin, hair, faces, outfits, and junk worn as costume).
 - **Shield, dodge and grab**, the same for everyone.
+- **Two to four players** on one computer: players 3 and 4 can be the
+  computer or a person with a gamepad. Free-for-all; the last one standing
+  wins. (Online play is two players.)
 - **Seven fighters, three stages**, a computer opponent with three strengths,
   and touch buttons on phones.
 - **Three kinds of special power:** a dash, a leap and a projectile.
@@ -110,6 +113,8 @@ On the title screen:
 | W / S | Pick the stage |
 | P | Player 2 is a person, or the computer (easy, normal, hard) |
 | T | Items on or off |
+| 3 / 4 | Add player 3 or 4: off, the computer (easy, normal, hard), or a gamepad |
+| Z / X, comma / period | Pick player 3's and player 4's fighter |
 | I | How to play |
 | C | Make a character |
 | O | Play online |

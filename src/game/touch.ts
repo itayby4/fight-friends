@@ -43,6 +43,8 @@ const BUTTONS: [string, string, string, boolean?][] = [
   ['ONLINE', 'KeyO', '', true],
   ['REPLAY', 'KeyR', '', true],
   ['ITEMS', 'KeyT', '', true],
+  ['P3', 'Digit3', '', true],
+  ['P4', 'Digit4', '', true],
 ];
 
 function press(type: 'keydown' | 'keyup', code: string): void {

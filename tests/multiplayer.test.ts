@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../src/balance/bot';
+import { playSmartMatch } from '../src/balance/smartbot';
 import { roster, scrapper, zippy } from '../src/game/roster';
 import { stages } from '../src/game/stages';
 import { junkyard } from '../src/game/stages/junkyard';
@@ -114,4 +115,15 @@ describe('three and four fighters', () => {
       expect(a.projectiles.length).toBeLessThanOrEqual(4);
     }
   });
+});
+
+describe('computer players in a four-way fight', () => {
+  it('play a whole match to a winner, each picking on the nearest opponent', () => {
+    const cfg: MatchConfig = { stage: stages[0].def, chars: roster.slice(0, 4) };
+    const s = playSmartMatch(cfg, 21);
+    expect(s.winner).not.toBe(Winner.None);
+    const places = placings(s);
+    expect([...places].sort()).toEqual([1, 2, 3, 4]);
+    expect(places[s.winner]).toBe(1);
+  }, 120_000);
 });
