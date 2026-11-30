@@ -4,7 +4,7 @@
 
 import { validateCharacter } from '../balance/validate';
 import type { CharacterDef } from '../sim/character';
-import { setClipFolder } from './clips';
+import { setClipFolder, setClipPack, type Sheet } from './clips';
 import { setPartsSheet } from './puppet';
 
 const files = import.meta.glob<unknown>('../../characters/**/character.json', {
@@ -54,6 +54,37 @@ const fileCount = roster.length;
 const fileRejected = rejected.length;
 
 const STORAGE_KEY = 'fight-friends-characters';
+// The parts pictures of saved characters, by name. They are kept apart from
+// the character files, so a character file stays small and stays plain data.
+const PICTURE_KEY = 'fight-friends-pictures';
+
+function loadPictures(): Record<string, string> {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const map: unknown = JSON.parse(localStorage.getItem(PICTURE_KEY) ?? '{}');
+    return typeof map === 'object' && map !== null && !Array.isArray(map) ? (map as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The parts picture of a saved character, as a data address, or null. */
+export function savedPicture(name: string): string | null {
+  const picture = loadPictures()[name];
+  return typeof picture === 'string' && picture.startsWith('data:image/') ? picture : null;
+}
+
+/** Keep or remove the picture of a saved character. Throws when the browser has no room. */
+function storePicture(name: string, picture: string | null): void {
+  const map = loadPictures();
+  if (picture) map[name] = picture;
+  else delete map[name];
+  try {
+    localStorage.setItem(PICTURE_KEY, JSON.stringify(map));
+  } catch {
+    throw new Error('This browser has no room left for the picture. Delete a saved fighter and try again.');
+  }
+}
 
 /** The raw character files saved in this browser. */
 export function loadSaved(): Record<string, unknown>[] {
@@ -66,8 +97,14 @@ export function loadSaved(): Record<string, unknown>[] {
   }
 }
 
-/** Save a character in this browser. One with the same name is replaced. */
-export function saveCharacter(raw: Record<string, unknown>): void {
+/**
+ * Save a character in this browser. One with the same name is replaced.
+ * `picture` is its parts picture as a data address, or null when it is drawn
+ * from the kit. Throws when the browser has no room for the picture.
+ */
+export function saveCharacter(raw: Record<string, unknown>, picture: string | null = null): void {
+  // The picture first: if it does not fit, nothing is saved.
+  storePicture(String(raw.name), picture);
   const list = loadSaved().filter((c) => c.name !== raw.name);
   list.push(raw);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
@@ -76,14 +113,36 @@ export function saveCharacter(raw: Record<string, unknown>): void {
 
 export function deleteSaved(name: string): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(loadSaved().filter((c) => c.name !== name)));
+  storePicture(name, null);
   refreshSaved();
+}
+
+/**
+ * The video frames of saved characters, by name. They are big, so they live
+ * in the browser's database and arrive a moment after the page opens (see
+ * packs.ts). `strips` holds the address of the strip of each clip.
+ */
+const savedClips = new Map<string, { sheet: Sheet; strips: Record<string, string> }>();
+
+/** Give or take away the video frames of a saved character. Call refreshSaved() after it. */
+export function setSavedClips(name: string, clips: { sheet: Sheet; strips: Record<string, string> } | null): void {
+  if (clips) savedClips.set(name, clips);
+  else savedClips.delete(name);
 }
 
 /** Rebuild the saved part of the roster. Characters from files stay as they are. */
 export function refreshSaved(): void {
   roster.length = fileCount;
   rejected.length = fileRejected;
-  for (const raw of loadSaved()) add(`saved/${String(raw.name)}`, raw);
+  for (const raw of loadSaved()) {
+    const id = `saved/${String(raw.name)}`;
+    add(id, raw);
+    const c = byId.get(id);
+    const picture = savedPicture(String(raw.name));
+    if (c && picture) setPartsSheet(c, picture);
+    const clips = savedClips.get(String(raw.name));
+    if (c && clips) setClipPack(c, clips.sheet, clips.strips);
+  }
 }
 
 refreshSaved();

@@ -157,6 +157,7 @@ How Scrapper and Vendo were made (about 75 PipeFX credits each):
    height, on one flat colour the fighter does not wear (bright green, or
    magenta for a fighter with green clothes). The room around it is what
    keeps arms and jumps inside the picture.
+   `node scripts/anim/start-frame.mjs frame <picture> <out.png> green` does it.
 3. **Seventeen 4-second clips** from that picture (Seedance 2 Mini, 480p,
    image-to-video, 4 credits each): idle, run, jump, hurt, shield, grab,
    ledge, the nine attacks and the super. Every prompt says: one action
@@ -172,3 +173,7 @@ How Scrapper and Vendo were made (about 75 PipeFX credits each):
 
 Look at the strips before keeping them, and make a clip again if the video
 zoomed in, turned the fighter around, or drew something odd.
+
+The forge server does these four steps on its own for a fighter from a
+photo (`server/real.ts`). `node scripts/anim/cut-one.mjs` cuts one clip and
+prints numbers that tell a good clip from a bad one.

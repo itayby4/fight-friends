@@ -7,7 +7,9 @@ import { activeHitbox, createState, hurtbox, step, type MatchConfig } from '../s
 import { Winner, type SimEvent, type SimState } from '../sim/types';
 import { playEvents, playMenuMove, playMenuStart, toggleMute, unlockAudio } from './audio';
 import { initControls, isTyping, readInput, setInputBlocker } from './controls';
-import { closeCreator, initCreator, isCreatorOpen, openCreator } from './creator';
+import { closeCreator, initCreator, isCreatorOpen } from './creator';
+import { closeMaker, initMaker, isMakerBusy, isMakerOpen, openMaker } from './maker';
+import { loadPacks } from './packs';
 import { resetAnimation } from './animator';
 import { resetClips, toggleVideoLook } from './clips';
 import { clearCombos, trackCombos } from './combocounter';
@@ -171,10 +173,20 @@ resize();
 initControls();
 initTouch();
 
-initCreator(() => {
-  // The saved characters changed, so a pick may point past the end.
+/** The saved characters changed, so a pick may point past the end. */
+function fixPicks(): void {
   for (let i = 0; i < picks.length; i++) picks[i] = Math.min(picks[i], roster.length - 1);
+}
+
+initCreator(fixPicks);
+initMaker(fixPicks, (name) => {
+  // A new fighter: player 1 gets it at once.
+  const at = roster.findIndex((c) => c.name === name);
+  if (at >= 0) picks[0] = at;
+  playMenuMove();
 });
+// The video frames of saved fighters come from the browser's database.
+void loadPacks().then(fixPicks);
 initOnline(
   (match) => {
     online = match;
@@ -192,11 +204,16 @@ initOnline(
     clearScene();
   },
 );
-setInputBlocker(() => isCreatorOpen() || isOnlineOpen());
+setInputBlocker(() => isCreatorOpen() || isMakerOpen() || isOnlineOpen());
 
 window.addEventListener('keydown', (e) => {
   if (isCreatorOpen()) {
     if (e.code === 'Escape') closeCreator();
+    return;
+  }
+  if (isMakerOpen()) {
+    // While a fighter is being made, only the CLOSE button closes the screen, and it asks first.
+    if (e.code === 'Escape' && !isMakerBusy()) closeMaker();
     return;
   }
   if (isOnlineOpen()) {
@@ -234,7 +251,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyP') {
       cpuLevel = (cpuLevel + 1) % CPU_LEVELS.length;
       playMenuMove();
-    } else if (e.code === 'KeyC') openCreator();
+    } else if (e.code === 'KeyC') openMaker();
     else if (e.code === 'KeyO') openOnline(roster[picks[0]], stagePick, itemsOn);
     else if (e.code === 'KeyT') {
       itemsOn = !itemsOn;

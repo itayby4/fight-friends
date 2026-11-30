@@ -38,8 +38,12 @@ interface Puppet {
 
 const PART_NAMES = ['head', 'torso', 'upperArm', 'forearm', 'thigh', 'shin'] as const;
 
-/** Which sheet each character uses, set when the roster is built. */
-const sheets = new Map<CharacterDef, string>();
+/**
+ * Which sheet each character uses, set when the roster is built. The
+ * creator makes a new character object after every change, so the list must
+ * not keep old ones alive.
+ */
+const sheets = new WeakMap<CharacterDef, string>();
 /** Loaded puppets by sheet address. null means still loading, or not usable. */
 const puppets = new Map<string, Puppet | null>();
 
@@ -152,6 +156,28 @@ function cutParts(img: HTMLImageElement): Puppet | null {
     };
   });
   return puppet;
+}
+
+/**
+ * True when a picture can be used as a parts sheet: the game finds six
+ * separate parts in it. `url` can be a data address.
+ */
+export function checkPartsSheet(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const cut = cutParts(img);
+        // Keep it, so the fighter shows at once when it is drawn.
+        if (cut) puppets.set(url, cut);
+        resolve(cut !== null);
+      } catch {
+        resolve(false);
+      }
+    };
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
 }
 
 /** The puppet for a character, or null if it has none (or it is still loading). */

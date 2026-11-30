@@ -437,6 +437,18 @@ function drawHud(ctx: Ctx, s: SimState, cfg: MatchConfig, net: NetView | null): 
 }
 
 /** Extra things to show during an online match. */
+/**
+ * Only the fighters and their shots, for the small practice stage. The
+ * caller sets the view; there is no stage, no effects and no panels.
+ * @param who draw only these fighters (all of them when it is not given)
+ */
+export function drawFighters(ctx: Ctx, s: SimState, cfg: MatchConfig, clock = s.tick, who?: readonly number[]): void {
+  for (let i = 0; i < s.fighters.length; i++) {
+    if (!who || who.includes(i)) drawFighter(ctx, s, i, cfg.chars[i], clock);
+  }
+  drawProjectiles(ctx, s, cfg);
+}
+
 export interface NetView {
   localPlayer: number;
   stalled: boolean;
@@ -689,7 +701,7 @@ export function drawTitle(
   } else {
     label(ctx, 'P1: A/D MOVE  W JUMP  F ATTACK  G SPECIAL  H SHIELD  H+F GRAB', SCREEN_W / 2, 282, 9, help);
     label(ctx, 'P2: ARROWS MOVE  K ATTACK  L SPECIAL  ; SHIELD  ;+K GRAB', SCREEN_W / 2, 293, 9, help);
-    label(ctx, 'I: HOW TO PLAY   C: MAKE A CHARACTER   O: PLAY ONLINE   M: SOUND', SCREEN_W / 2, 304, 9, help);
+    label(ctx, 'I: HOW TO PLAY   C: MAKE A FIGHTER (FROM A PHOTO)   O: PLAY ONLINE   M: SOUND', SCREEN_W / 2, 304, 9, help);
   }
   if (Math.floor(frame / 30) % 2 === 0) {
     const start = isTouch ? 'TAP FIGHT TO START' : 'PRESS ENTER TO FIGHT';

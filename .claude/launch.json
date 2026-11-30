@@ -18,6 +18,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["server/signal.mjs"],
       "port": 8787
+    },
+    {
+      "name": "forge-test",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "FORGE_MODE=mock npx tsx server/forge.ts"],
+      "port": 8788
     }
   ]
 }
