@@ -18,6 +18,8 @@
     "stat-probe": "tsx scripts/stat-probe.ts",
     "move-probe": "tsx scripts/move-probe.ts",
     "rooms": "node server/signal.mjs",
+    "forge:test": "FORGE_MODE=mock tsx server/forge.ts",
+    "forge": "FORGE_MODE=pipefx tsx server/forge.ts",
     "why-ko": "tsx scripts/why-ko.ts"
   },
   "devDependencies": {

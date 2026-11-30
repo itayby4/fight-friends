@@ -1,6 +1,9 @@
 // The character creator: a form over the game where a player builds a
 // fighter, sees it move, and sees at once whether it is fair. Characters can
 // be saved in this browser, downloaded as a file, or loaded from a file.
+// A fighter that the game made from a photo (see maker.ts) can be opened
+// here too: the form then holds that fighter, with its own picture and
+// video frames, and the player can change its numbers.
 
 import { formatCost } from '../balance/cost';
 import { formatReport, validateCharacter, type CharacterReport } from '../balance/validate';
@@ -22,8 +25,10 @@ import { fromPx, toPx } from '../sim/fixed';
 import { activeHitbox, createState, hurtbox, projectileBox } from '../sim/sim';
 import { Action, MoveSlot, type Rect } from '../sim/types';
 import templateJson from '../../characters/template.json';
-import { deleteSaved, loadSaved, roster, saveCharacter } from './roster';
-import { drawSprite, poseOf } from './sprites';
+import { packOf, savePack, type ClipPack } from './packs';
+import { drawFighterArt, setPartsSheet } from './puppet';
+import { deleteSaved, loadSaved, roster, saveCharacter, savedPicture } from './roster';
+import { poseOf } from './sprites';
 import { junkyard } from './stages/junkyard';
 
 type Raw = Record<string, unknown>;
@@ -132,6 +137,12 @@ let previewMove: MoveKey = 'neutral';
 let previewTick = 0;
 let checkTimer = 0;
 let onChange: () => void = () => {};
+/** The parts picture of the character in the form, as a data address, when it has one. */
+let picture: string | null = null;
+/** Its video frames, when it has some. */
+let pack: ClipPack | null = null;
+/** The funny names a model gave the attacks of a fighter from a photo. */
+let moveNames: Record<string, string> = {};
 
 function getPath(obj: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>((o, key) => (o as Raw | undefined)?.[key], obj);
@@ -153,12 +164,18 @@ function numberField(path: string, [key, min, max, text]: Field): string {
   return `<label><span class="name">${text}</span><input type="number" data-path="${full}" min="${min}" max="${max}" value="${esc(getPath(raw, full))}"></label>`;
 }
 
+/** The funny name the model gave an attack, for the heading of its section. */
+function storyName(move: MoveKey): string {
+  const name = moveNames[move];
+  return name ? ` <span class="left">${esc(name)}</span>` : '';
+}
+
 function moveSection(move: MoveKey): string {
   const path = move === 'special' ? 'special' : `moves.${move}`;
   const special = raw.special as Raw;
   if (isExtra(move) && (raw.moves as Raw)[move] === undefined) {
     // Not made yet: it borrows a main attack, for free.
-    return `<h2>${move.toUpperCase()} <span class="hint">(${MOVE_HELP[move]})</span>
+    return `<h2>${move.toUpperCase()}${storyName(move)} <span class="hint">(${MOVE_HELP[move]})</span>
         <button class="plain" data-preview="${move}">show</button></h2>
       <div class="hint">Same as ${BORROWS[move].toUpperCase()} for now, and free.
         <button class="plain" data-own="${move}">MAKE ITS OWN</button></div>`;
@@ -185,7 +202,7 @@ function moveSection(move: MoveKey): string {
       <option value="projectile"${shot ? ' selected' : ''}>projectile (throw something)</option>
     </select></label>`;
   }
-  return `<h2>${move.toUpperCase()} <span class="hint">(${MOVE_HELP[move]})</span>
+  return `<h2>${move.toUpperCase()}${storyName(move)} <span class="hint">(${MOVE_HELP[move]})</span>
       <span data-cost="${move}"></span>
       <button class="plain" data-preview="${move}">show</button>${own}</h2>
     ${extra}${style}<div class="grid">${fields.map((f) => numberField(path, f)).join('')}</div>`;
@@ -226,14 +243,20 @@ function build(): void {
     <div class="col">
       <h1>MAKE A CHARACTER</h1>
       <div class="hint">Every character gets the same budget. The report on the right says if yours is fair.</div>
-      <label><span class="name">start from</span><select id="cr-start"><option value="">(pick a fighter to copy)</option>${starts}</select>
-        <button id="cr-random">SURPRISE ME</button></label>
       <label><span class="name">name</span><input type="text" data-path="name" maxlength="24" value="${esc(raw.name)}"></label>
       <label><span class="name">made by</span><input type="text" data-path="author" maxlength="40" value="${esc(raw.author)}"></label>
+      <label><span class="name">start from</span><select id="cr-start"><option value="">(pick a fighter to copy)</option>${starts}</select>
+        <button id="cr-random">SURPRISE ME</button></label>
       <label><span class="name">body colour</span><input type="color" data-path="colors.body" value="${esc(colors.body)}"></label>
       <label><span class="name">trim colour</span><input type="color" data-path="colors.trim" value="${esc(colors.trim)}"></label>
       <label><span class="name">super name</span><input type="text" data-path="super.name" maxlength="20" placeholder="(the usual name)" value="${esc((raw.super as Raw | undefined)?.name ?? '')}"></label>
       <h2>LOOK <span class="hint">(only the picture, never the fight)</span></h2>
+      ${
+        picture
+          ? `<div class="hint">This fighter has its own picture${pack ? ' and animations' : ''}, so the parts below are not drawn.
+               <button class="plain" id="cr-nopicture">REMOVE ${pack ? 'THEM' : 'THE PICTURE'}</button></div>`
+          : ''
+      }
       <div class="grid">${lookSelects}</div>
       <h2>STATS <span id="cr-points"></span></h2>
       ${statSliders}
@@ -264,6 +287,8 @@ function refresh(): void {
   if (!root) return;
   fixFormat();
   report = validateCharacter(raw);
+  // Every check makes a new character object, so it must learn its picture again.
+  if (picture && report.character) setPartsSheet(report.character, picture);
   const stats = (raw.stats ?? {}) as Record<string, number>;
   let total = 0;
   for (const s of STAT_NAMES) {
@@ -410,8 +435,21 @@ function randomCharacter(): Raw {
   return structuredClone(templateJson) as Raw;
 }
 
-function load(next: Raw): void {
+/**
+ * Put a character in the form. Its picture, its video frames and the names
+ * of its attacks stay only when they are given, so they never move to
+ * another character.
+ */
+function load(
+  next: Raw,
+  nextPicture: string | null = null,
+  nextPack: ClipPack | null = null,
+  names: Record<string, string> = {},
+): void {
   raw = structuredClone(next);
+  picture = nextPicture;
+  pack = nextPack;
+  moveNames = names;
   build();
 }
 
@@ -460,7 +498,8 @@ function drawPreview(): void {
       drawBox(ctx, box, '#ff3b3b');
     }
   }
-  drawSprite(ctx, c, poseOf(f, c, previewTick), toPx(f.x), toPx(f.y), 1, false);
+  // From its picture when it has one, else from the kit.
+  drawFighterArt(ctx, c, poseOf(f, c, previewTick), toPx(f.x), toPx(f.y), 1, false);
   drawBox(ctx, hurtbox(f, c), '#51cf66');
   const hit = activeHitbox(f, c);
   if (hit) drawBox(ctx, hit, '#ff3b3b');
@@ -478,6 +517,19 @@ export function openCreator(): void {
   if (!root) return;
   root.classList.add('open');
   build();
+}
+
+/** Open the creator with a fighter that was made somewhere else, to change its numbers. */
+export function openCreatorWith(
+  next: Raw,
+  nextPicture: string | null,
+  nextPack: ClipPack | null,
+  names: Record<string, string>,
+): void {
+  if (!root) return;
+  root.classList.add('open');
+  load(next, nextPicture, nextPack, names);
+  root.scrollTop = 0;
 }
 
 /** Set the creator up. `changed` is called when the saved characters change. */
@@ -518,7 +570,7 @@ export function initCreator(changed: () => void): void {
       load({ ...toRaw(c), name: `${c.name} 2`.slice(0, 24), author: raw.author });
     } else if (el.id === 'cr-saved' && el.value !== '') {
       const found = loadSaved().find((c) => c.name === el.value);
-      if (found) load(found);
+      if (found) load(found, savedPicture(el.value), packOf(el.value));
     } else if (el.id === 'cr-file') {
       const file = (el as HTMLInputElement).files?.[0];
       if (!file) return;
@@ -547,16 +599,31 @@ export function initCreator(changed: () => void): void {
     } else if (el.dataset.borrow) {
       delete (raw.moves as Raw)[el.dataset.borrow];
       build();
+    } else if (el.id === 'cr-nopicture') {
+      picture = null;
+      pack = null;
+      build();
     } else if (el.id === 'cr-random') {
       load(randomCharacter());
       message('A random fair character. Change anything you like.');
     } else if (el.id === 'cr-close') {
       closeCreator();
     } else if (el.id === 'cr-save' && report.ok) {
-      saveCharacter(raw);
+      try {
+        saveCharacter(raw, picture);
+      } catch (error) {
+        message(error instanceof Error ? error.message : 'The fighter could not be saved.');
+        return;
+      }
+      const name = String(raw.name);
+      // The video frames go to the browser's database, which answers a moment later.
+      void savePack(name, pack).then(
+        () => onChange(),
+        (error: unknown) => message(error instanceof Error ? error.message : 'The animations could not be saved.'),
+      );
       onChange();
       build();
-      message(`${String(raw.name)} is saved in this browser. Close this screen and pick it on the title screen.`);
+      message(`${name} is saved in this browser. Close this screen and pick it on the title screen.`);
     } else if (el.id === 'cr-download') {
       const blob = new Blob([JSON.stringify(raw, null, 2)], { type: 'application/json' });
       const link = document.createElement('a');
@@ -570,6 +637,7 @@ export function initCreator(changed: () => void): void {
       const pick = (root!.querySelector('#cr-saved') as HTMLSelectElement).value;
       if (pick) {
         deleteSaved(pick);
+        void savePack(pick, null);
         onChange();
         build();
         message(`${pick} was deleted from this browser.`);

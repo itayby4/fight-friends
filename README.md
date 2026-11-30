@@ -160,6 +160,75 @@ that made the built-in fighters with an image generator. Characters made in
 the in-game creator, and characters sent in online play, cannot carry a
 picture yet; they are drawn from the kit.
 
+## Make a fighter from a photo (in work)
+
+Press **C** on the title screen and pick **FROM A PHOTO**. Type a name, put
+in one photo of one person, and press **MAKE MY FIGHTER**. Then wait. The
+game makes a fighter of that person in one go:
+
+- its own picture, drawn as pixel art;
+- stats that fit the person, and nine attacks with funny names;
+- a short animation for each of its 17 actions (the video look).
+
+The wait screen shows each step, the fighter as soon as it has a body, and
+every move as soon as it is filmed. At the end, press **PLAY NOW**. The
+fighter is always fair: the game repairs whatever the model wrote until the
+fairness check accepts it. **CHANGE THE STATS** opens the form with every
+number, for players who want it.
+
+This needs a forge server (`server/forge.ts`), because a browser cannot
+hold the keys of a paid model. The server has two modes.
+
+**Test mode.** Every photo gives a copy of the fighter Vendo, step by step,
+in about twenty seconds and at no cost. It is for work on the game screens:
+
+```
+npm run forge:test
+```
+
+**PipeFX mode.** The real thing. It uses the paid models of PipeFX Cloud
+with the PipeFX sign-in of the computer that runs the server (the PipeFX
+desktop app must be signed in there), and it needs ffmpeg:
+
+```
+npm run forge
+```
+
+One fighter costs about 73 PipeFX credits of that account and takes about
+10 minutes: a model that can see writes the fighter, an image model draws
+the body parts and the standing fighter, and a video model films the 17
+actions (4 credits each). No person looks at the clips, so the server
+checks each one with numbers. A clip that looks wrong is filmed one more
+time (at most 4 clips for one fighter). A clip that is still bad is left
+out, and the game shows another action in its place. The ready screen then
+has a button that films the missing actions again; it does not make the
+fighter and its body again. `FORGE_ONLY=idle,side`
+films only those actions, for a cheap test; the top of `server/forge.ts`
+lists all settings. In this mode the server listens only on its own
+computer, answers only the game address (`FORGE_ORIGINS`), and makes one
+fighter at a time.
+
+Then open the game as `http://localhost:5173/?forge=http://localhost:8788`.
+For real use, build the game with `VITE_FORGE_URL` set to the address of the
+server. A forge server on the internet, where each player pays with the
+credits of their own PipeFX account, is not built yet.
+
+Good to know:
+
+- The game makes the photo small and sends it to the forge server. The
+  server keeps no photo. In PipeFX mode the server sends the photo to two
+  models of PipeFX Cloud: the model that looks at it, and the image model
+  that draws the body parts. The video model gets only the pixel art.
+- A fighter that you save stays in this browser, with its picture and its
+  animations. The file from "Download file" does not hold them yet, and
+  online play does not send them.
+- If the page closes while a fighter is made, open the screen again: the
+  game finds the fighter on the server. The test mode keeps a fighter for
+  two hours. The PipeFX mode keeps it on disk for a week
+  (`~/.fight-friends-forge`), also when the server starts again.
+- How it works: [`src/forge/`](src/forge/) has the prompts, the steps of a
+  job, and the code that makes any draft of a model fair.
+
 ## Play online
 
 1. Both players open the game and pick a fighter as player 1.
@@ -206,6 +275,8 @@ npm run league -- 40 Scrapper          only the matches of one character (faster
 npm run why-ko -- <file> <file>       how the first character loses stocks: hit off, or fell by itself
 npm run stat-probe                    is any stat worth more than the others?
 npm run move-probe                    does the move cost formula price trades fairly?
+npm run forge:test                    the forge server in test mode (a fighter from a photo, no cost)
+npm run forge                         the forge server in PipeFX mode (real fighters, costs PipeFX credits)
 npm run build                         build the game into the dist/ folder
 npm run build:single                  pack the whole game into one HTML file
 ```

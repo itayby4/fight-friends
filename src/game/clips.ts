@@ -16,7 +16,7 @@ import type { Pose } from './sprites';
 
 type Ctx = CanvasRenderingContext2D;
 
-interface Clip {
+export interface Clip {
   /** Size of one frame in the strip, and where the fighter's feet are in it. */
   w: number;
   h: number;
@@ -36,7 +36,7 @@ interface Clip {
   hang?: boolean;
 }
 
-interface Sheet {
+export interface Sheet {
   /** Strip pixels per game pixel. */
   px: number;
   clips: Record<string, Clip>;
@@ -56,16 +56,19 @@ const shots = import.meta.glob<string>('../../characters/**/shot.png', {
   query: '?url',
   import: 'default',
 });
-const shotByCharacter = new Map<CharacterDef, HTMLImageElement>();
+const shotByCharacter = new WeakMap<CharacterDef, HTMLImageElement>();
 
 interface Loaded {
   sheet: Sheet;
   /** Folder address, to find the strips. */
   base: string;
+  /** The address of each strip, for frames that did not come from a character folder. */
+  urls?: Record<string, string>;
   images: Map<string, HTMLImageElement>;
 }
 
-const byCharacter = new Map<CharacterDef, Loaded | null>();
+// Weak, because the creator makes a new character object after every change.
+const byCharacter = new WeakMap<CharacterDef, Loaded | null>();
 /** Character folders with video frames, by id such as "builtin/scrapper". */
 const byId = new Map<string, { sheet: Sheet; base: string }>();
 for (const [path, sheet] of Object.entries(sheets)) {
@@ -100,6 +103,15 @@ export function setClipFolder(c: CharacterDef, id: string): void {
 }
 
 /**
+ * Give a character video frames that are not in a character folder: the
+ * ones the game made from a photo and keeps in the browser.
+ * @param strips the address of the strip of each clip, by clip name
+ */
+export function setClipPack(c: CharacterDef, sheet: Sheet, strips: Record<string, string>): void {
+  byCharacter.set(c, { sheet, base: '', urls: strips, images: new Map() });
+}
+
+/**
  * Draw a character's own shot picture over its projectile, if it has one.
  * The picture is only looks: the hit box is the same small square as always.
  * @param x, y the projectile's middle in pixels
@@ -129,7 +141,7 @@ export function hasClips(c: CharacterDef): boolean {
 function imageOf(loaded: Loaded, name: string): HTMLImageElement | null {
   let img = loaded.images.get(name);
   if (!img) {
-    const url = strips[`${loaded.base}${name}.png`];
+    const url = loaded.urls ? loaded.urls[name] : strips[`${loaded.base}${name}.png`];
     if (!url) return null;
     img = new Image();
     img.src = url;
