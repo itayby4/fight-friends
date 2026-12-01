@@ -427,13 +427,18 @@ export function cloudProvider(options: RealOptions): Provider {
     credits: price,
     // A clip takes about a minute and a half.
     minutes: Math.max(2, Math.round(2 + Math.ceil(keys.length / parallel) * 1.6)),
+    // The look and the two pictures, with no video.
+    puppet: { credits: SMALL_CREDITS, minutes: 2 },
     life: LIFE_MS,
     problem: () => options.problem ?? null,
 
-    async run(job, photo) {
+    async run(job, photo, clips) {
+      // The actions of this fighter: all that this server films, or only the ones asked for.
+      const list = keys.filter((key) => !clips || clips.includes(key));
+      for (const clip of job.view.clips) if (!list.includes(clip.key)) job.clip(clip.key, 'skip');
       mkdirSync(folder(job), { recursive: true });
       try {
-        await enough(price);
+        await enough(SMALL_CREDITS + list.length * CLIP_CREDITS);
         await prepare(job, photo);
       } catch (e) {
         // Nothing that is worth keeping was made.
@@ -442,8 +447,12 @@ export function cloudProvider(options: RealOptions): Provider {
         throw explain(e);
       }
       // From here the fighter exists. A problem with the videos leaves moves out, but it does not lose the fighter.
-      for (const clip of job.view.clips) if (!keys.includes(clip.key)) job.clip(clip.key, 'skip');
-      await film(job, keys);
+      if (list.length > 0) await film(job, list);
+      else {
+        // A fighter for the arena: no video now. Its moves can be filmed later (`again`).
+        setAgain(job);
+        log(`[${job.view.id}] made with no clips, ${Math.round(job.spent)} credits`);
+      }
       job.view.state = 'done';
       save(job);
       tidy(job);

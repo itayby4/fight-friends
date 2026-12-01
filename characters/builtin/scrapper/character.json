@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Scrapper",
+  "shout": "OI!",
   "author": "Fight Friends",
   "colors": { "body": "#e8590c", "trim": "#ffd43b" },
   "look": { "skin": "tan", "hair": "none", "hairColor": "brown", "face": "beard", "headwear": "bandana", "outfit": "overalls" },

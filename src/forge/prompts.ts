@@ -69,6 +69,7 @@ Else answer with one JSON object and nothing else, in this shape:
 {
   "character": {
     "name": "${playerName}",
+    "shout": "",
     "colors": { "body": "#rrggbb", "trim": "#rrggbb" },
     "look": { "skin": "", "hair": "", "hairColor": "", "face": "", "headwear": "", "outfit": "" },
     "stats": { "speed": 0, "power": 0, "weight": 0, "jump": 0, "reach": 0, "size": 0 },
@@ -111,6 +112,8 @@ moves: eight attacks. Each has a style (one of: ${ATTACK_STYLES.join(', ')}) and
 special: "template" is "dash" (a charge forward), "leap" (shoots up, good for coming back to the stage) or "projectile" (throws something). Take the one that fits the person. A dash or a leap also has "hitbox", "active" (8 to 14) and "speed" 35 to 55. A projectile has no hitbox and no active, and has "speed" 30 to 50, "size" 8 to 14 and "life" 40 to 70. If the photo shows a pet or an object, the projectile can be that.
 
 super: a funny name in capital letters, at most 20 letters.
+
+shout: the word the fighter shouts in the arena, like "OI!" or "COFFEE TIME!". One to three short words in capital letters, at most 12 characters, with only A to Z, 0 to 9, spaces and ! ? . ' -. Make it come from the photo, and keep it kind.
 
 RULES FOR "story"
 

@@ -60,6 +60,42 @@ describe('forge server, test mode', () => {
     expect((await call(base, `/fighters/${id}/clips/nothing`)).status).toBe(404);
   }, 60_000);
 
+  it('makes an arena fighter with no clips: only the look and the puppet parts', async () => {
+    const info = (await call(base, '/')).data;
+    expect(info.puppet).toEqual({ credits: 0, minutes: 0 });
+
+    const started = await call(base, '/fighters', { name: 'Arena Me', author: 'Me', photo: PHOTO, clips: [] });
+    expect(started.status).toBe(200);
+    const id = String(started.data.id);
+    // Every clip is left out from the first answer, so the game knows at once that no video comes.
+    let view = (await call(base, `/fighters/${id}`)).data as unknown as JobView;
+    expect(view.clips.every((c) => c.state === 'skip')).toBe(true);
+    for (let i = 0; i < 400 && view.state === 'working'; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      view = (await call(base, `/fighters/${id}`)).data as unknown as JobView;
+    }
+    expect(view.state).toBe('done');
+    expect(view.character?.name).toBe('Arena Me');
+    expect(validateCharacter(view.character).errors).toEqual([]);
+    expect(view.picture).toMatch(/^data:image\/png;base64,/);
+    expect(Object.fromEntries(view.steps.map((s) => [s.key, s.state]))).toEqual({ look: 'done', body: 'done', pose: 'done', film: 'wait', cut: 'wait' });
+    expect(view.clips.every((c) => c.state === 'skip' && c.meta === null)).toBe(true);
+    expect((await call(base, `/fighters/${id}/clips/idle`)).status).toBe(404);
+  }, 60_000);
+
+  it('films only the clips that are asked for, and refuses a clip list that is not a list', async () => {
+    const started = await call(base, '/fighters', { name: 'Two', photo: PHOTO, clips: ['idle', 'side', 'nothing'] });
+    const id = String(started.data.id);
+    let view = (await call(base, `/fighters/${id}`)).data as unknown as JobView;
+    for (let i = 0; i < 400 && view.state === 'working'; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      view = (await call(base, `/fighters/${id}`)).data as unknown as JobView;
+    }
+    expect(view.state).toBe('done');
+    expect(view.clips.filter((c) => c.state === 'done').map((c) => c.key)).toEqual(['idle', 'side']);
+    expect((await call(base, '/fighters', { name: 'A', photo: PHOTO, clips: 'none' })).status).toBe(400);
+  }, 60_000);
+
   it('refuses a request with no name, no photo, or a file that is not a picture', async () => {
     expect((await call(base, '/fighters', { name: '', photo: PHOTO })).status).toBe(400);
     expect((await call(base, '/fighters', { name: 'A' })).status).toBe(400);

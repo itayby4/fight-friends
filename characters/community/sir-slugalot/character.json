@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Sir Slugalot",
+  "shout": "HUZZAH!",
   "author": "Tal",
   "colors": { "body": "#3b5bff", "trim": "#ff4fd8" },
   "look": { "skin": "pink", "hair": "none", "hairColor": "white", "face": "plain", "headwear": "bucket", "outfit": "armor" },

@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Mittens",
+  "shout": "MRRP!",
   "author": "Roni",
   "colors": { "body": "#51cf66", "trim": "#f8f9fa" },
   "look": { "skin": "light", "hair": "long", "hairColor": "pink", "face": "mask", "headwear": "ears", "outfit": "hoodie" },

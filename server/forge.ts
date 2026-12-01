@@ -8,7 +8,9 @@
 // A fighter is a job. The game starts it and then asks how it goes:
 //
 //   GET  /                          what this server can do
-//   POST /fighters                  { name, author, photo }  ->  { id }
+//   POST /fighters                  { name, author, photo, clips? }  ->  { id }
+//                                   (clips: the actions to film; [] films none,
+//                                   for an arena fighter: about 5 credits)
 //   GET  /fighters/<id>             the steps, the story, the character, the picture, the clips
 //   GET  /fighters/<id>/clips/<key> the strip of frames of one action, as a PNG
 //   POST /fighters/<id>/film        film the moves that are missing one more time ({ clips: [...] } for some of them)
@@ -75,7 +77,10 @@ function mockProvider(speed: number): Provider {
     test: true,
     credits: 0,
     minutes: 0,
-    async run(job) {
+    puppet: { credits: 0, minutes: 0 },
+    async run(job, _photo, clips) {
+      const list = CLIPS.map((c) => c.key).filter((key) => !clips || clips.includes(key));
+      for (const clip of job.view.clips) if (!list.includes(clip.key)) job.clip(clip.key, 'skip');
       job.step('look', 'work');
       await wait(2200 * speed);
       const draft = JSON.parse((await file('character.json')).toString('utf8')) as Record<string, unknown>;
@@ -101,12 +106,14 @@ function mockProvider(speed: number): Provider {
       job.step('pose', 'work');
       await wait(1800 * speed);
       job.step('pose', 'done');
+      // A fighter for the arena: no clips. The film steps stay undone.
+      if (list.length === 0) return;
 
       // The clips are filmed three at a time, like a real job would do.
       job.step('film', 'work');
       const sheet = JSON.parse((await file('anim/anim.json')).toString('utf8')) as { px: number; clips: Record<string, ClipMeta> };
       job.view.px = sheet.px;
-      const queue = CLIPS.map((c) => c.key);
+      const queue = [...list];
       const worker = async (): Promise<void> => {
         for (let key = queue.shift(); key; key = queue.shift()) {
           job.clip(key, 'work');
@@ -214,10 +221,10 @@ export function createForgeServer(options: ForgeOptions = {}): Server {
     }
   };
 
-  const start = (name: string, author: string, photo: string): Job => {
+  const start = (name: string, author: string, photo: string, clips: ClipKey[] | undefined): Job => {
     const job = new Job(randomBytes(9).toString('base64url'), name, author, provider!.test);
     jobs.set(job.view.id, job);
-    provider!.run(job, photo).then(
+    provider!.run(job, photo, clips).then(
       () => {
         job.view.state = 'done';
       },
@@ -251,6 +258,7 @@ export function createForgeServer(options: ForgeOptions = {}): Server {
           test: provider?.test ?? false,
           credits: provider?.credits ?? 0,
           minutes: provider?.minutes ?? 0,
+          puppet: provider?.puppet ?? { credits: 0, minutes: 0 },
         };
         return reply(200, info);
       }
@@ -273,11 +281,18 @@ export function createForgeServer(options: ForgeOptions = {}): Server {
         if (typeof body.photo !== 'string' || !PHOTO.test(body.photo)) {
           return reply(400, { error: 'The photo must be a JPEG, PNG or WebP picture.' });
         }
+        // { clips: [] } films no clip: a fighter for the arena, with only its look and puppet parts.
+        let clips: ClipKey[] | undefined;
+        if (body.clips !== undefined) {
+          if (!Array.isArray(body.clips)) return reply(400, { error: 'bad request' });
+          const asked = body.clips as unknown[];
+          clips = CLIPS.map((c) => c.key).filter((key) => asked.includes(key));
+        }
         const working = [...jobs.values()].filter((j) => j.view.state === 'working').length;
         if (jobs.size >= MAX_JOBS || (paid && working >= 1)) {
           return reply(503, { error: paid && working >= 1 ? 'The forge makes another fighter now. Try again in a few minutes.' : 'The forge is busy. Try again in a few minutes.' });
         }
-        return reply(200, { id: start(name, cleanName(body.author, 40) || 'A friend', body.photo).view.id });
+        return reply(200, { id: start(name, cleanName(body.author, 40) || 'A friend', body.photo, clips).view.id });
       }
 
       const job = jobs.get(parts[1] ?? '');

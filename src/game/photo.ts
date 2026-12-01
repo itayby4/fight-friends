@@ -82,9 +82,13 @@ export async function shrinkPhoto(file: Blob): Promise<string> {
   }
 }
 
-/** Start a fighter. Returns the id of the job. */
-export async function startFighter(photo: string, name: string, author: string): Promise<string> {
-  return String((await call('/fighters', { name, author, photo })).id);
+/**
+ * Start a fighter. Returns the id of the job. `clips` lists the actions to
+ * film: leave it out for all of them, or give [] for none (an arena fighter:
+ * only the look and the puppet parts).
+ */
+export async function startFighter(photo: string, name: string, author: string, clips?: ClipKey[]): Promise<string> {
+  return String((await call('/fighters', clips ? { name, author, photo, clips } : { name, author, photo })).id);
 }
 
 /** Ask the server to film the moves that are missing one more time: all of them, or only `clips`. */

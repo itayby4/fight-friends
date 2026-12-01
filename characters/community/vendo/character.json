@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Vendo",
+  "shout": "CLUNK!",
   "author": "Dana",
   "colors": { "body": "#2fb344", "trim": "#ff3d3d" },
   "look": { "skin": "light", "hair": "short", "hairColor": "black", "face": "angry", "headwear": "tv", "outfit": "hoodie" },

@@ -1,6 +1,7 @@
 // Sound effects made in the browser, with no sound files. Every sound is a
 // short beep, buzz or burst of noise, which suits the junky look.
 
+import type { ArenaEvent } from '../arena/types';
 import type { SimEvent } from '../sim/types';
 
 let audio: AudioContext | null = null;
@@ -142,6 +143,110 @@ export function playEvents(events: readonly SimEvent[], comboOf: (player: number
         break;
       case 'end':
         [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.16, 0.35, 0.5 + i * 0.13));
+        break;
+    }
+  }
+}
+
+/**
+ * Play the sounds of one arena tick.
+ * @param pitchOf the voice pitch of each fighter, for the shouts
+ */
+export function playArenaEvents(events: readonly ArenaEvent[], pitchOf: (player: number) => number = () => 300): void {
+  if (!audio) return;
+  let shots = 0;
+  for (const e of events) {
+    switch (e.type) {
+      case 'shot':
+        // Many nails in one tick would be one loud buzz: play at most two.
+        if (shots++ < 2) {
+          crunch(0.06, 0.35, 'highpass', 3500);
+          tone('square', 900, 300, 0.05, 0.12);
+        }
+        break;
+      case 'blast':
+        crunch(0.22, 0.7, 'lowpass', 2500);
+        tone('square', 300, 80, 0.15, 0.25);
+        break;
+      case 'rivet':
+        crunch(0.12, 0.8, 'bandpass', 1800);
+        tone('sawtooth', 1400, 200, 0.18, 0.3);
+        break;
+      case 'rocket':
+        crunch(0.35, 0.3, 'bandpass', 900);
+        tone('sawtooth', 300, 900, 0.3, 0.12);
+        break;
+      case 'boom':
+        crunch(0.7, 1, 'lowpass', 700);
+        tone('sawtooth', 160, 30, 0.6, 0.6);
+        break;
+      case 'click':
+        tone('square', 1400, 1200, 0.02, 0.15);
+        break;
+      case 'glass':
+        crunch(0.15, 0.4, 'highpass', 6000);
+        tone('triangle', 2400, 1800, 0.1, 0.15);
+        break;
+      case 'crate':
+      case 'target':
+        crunch(0.08, 0.5, 'lowpass', 1200);
+        tone('square', 500, 260, 0.06, 0.15);
+        break;
+      case 'down':
+        crunch(0.3, 0.6, 'lowpass', 900);
+        tone('square', 500, 120, 0.25, 0.3);
+        break;
+      case 'shout': {
+        const p = pitchOf(e.p);
+        tone('square', p * 2, p * 2.6, 0.08, 0.3);
+        tone('square', p * 2.6, p * 1.7, 0.12, 0.3, 0.08);
+        break;
+      }
+      case 'pick':
+        tone('square', 600, 900, 0.05, 0.2);
+        break;
+      case 'throw':
+        crunch(0.06, 0.25, 'bandpass', 3000);
+        break;
+      case 'bonk':
+        tone('square', 260, 160, 0.08, 0.35);
+        break;
+      case 'ting':
+        if (e.kind !== 'wall') tone('triangle', 1800, 2200, 0.12, 0.25);
+        break;
+      case 'helmet':
+        tone('triangle', 1500, 900, 0.15, 0.3);
+        break;
+      case 'swing':
+        crunch(0.1, 0.25, 'bandpass', 1800);
+        break;
+      case 'fuse':
+        crunch(0.3, 0.15, 'highpass', 6000);
+        break;
+      case 'blow':
+        crunch(0.14, 0.12, 'bandpass', 700);
+        break;
+      case 'jump':
+        tone('square', 300, 620, 0.07, e.kind === 'j' ? 0.25 : 0.12);
+        break;
+      case 'land':
+        crunch(0.05, 0.2, 'lowpass', 500);
+        break;
+      case 'flag':
+      case 'win':
+        tone('square', 523, 523, 0.12, 0.3);
+        tone('square', 784, 784, 0.2, 0.3, 0.12);
+        break;
+      case 'fail':
+        tone('square', 300, 150, 0.3, 0.3);
+        break;
+      case 'match':
+        [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, 0.16, 0.35, 0.3 + i * 0.13));
+        break;
+      case 'round':
+        tone('square', 660, 660, 0.06, 0.2);
+        break;
+      default:
         break;
     }
   }

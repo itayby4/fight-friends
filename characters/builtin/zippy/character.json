@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Zippy",
+  "shout": "ZAP!",
   "author": "Fight Friends",
   "colors": { "body": "#22b8cf", "trim": "#f783ac" },
   "look": { "skin": "brown", "hair": "spiky", "hairColor": "teal", "face": "visor", "headwear": "antenna", "outfit": "tank" },

@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Itay",
+  "shout": "MEOW?",
   "author": "Itay",
   "colors": { "body": "#26355d", "trim": "#ffa94d" },
   "look": { "skin": "light", "hair": "afro", "hairColor": "brown", "face": "beard", "headwear": "none", "outfit": "tee" },
