@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Captain Squawk",
+  "shout": "SQUAWK!",
   "author": "Noa",
   "colors": { "body": "#e8222e", "trim": "#1e6bff" },
   "look": { "skin": "dark", "hair": "long", "hairColor": "black", "face": "eyepatch", "headwear": "hat", "outfit": "jacket" },

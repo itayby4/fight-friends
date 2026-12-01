@@ -20,33 +20,61 @@ const CSS = `
   padding: 0 10px; font-size: 12px; }
 `;
 
-/** [label, key codes (several are pressed together), css position, small?] */
-const BUTTONS: [string, string, string, boolean?][] = [
+/**
+ * [label, key codes (several are pressed together), css position, small?,
+ * the arena's label and keys (null: not shown in the arena)]. A button with
+ * an empty brawl label is shown in the arena only.
+ */
+const BUTTONS: [string, string, string, boolean?, [string, string]?][] = [
   // The arrows are written as codes so no editor can garble them.
   [String.fromCharCode(0x25c0), 'KeyA', 'left: 12px; bottom: 70px;'],
   [String.fromCharCode(0x25b6), 'KeyD', 'left: 144px; bottom: 70px;'],
   [String.fromCharCode(0x25b2), 'KeyW', 'left: 78px; bottom: 132px;'],
   [String.fromCharCode(0x25bc), 'KeyS', 'left: 78px; bottom: 8px;'],
-  ['HIT', 'KeyF', 'right: 84px; bottom: 40px;'],
-  ['SPC', 'KeyG', 'right: 14px; bottom: 96px;'],
-  ['SHD', 'KeyH', 'right: 14px; bottom: 16px;'],
+  ['HIT', 'KeyF', 'right: 84px; bottom: 40px;', false, ['USE', 'KeyF']],
+  ['SPC', 'KeyG', 'right: 14px; bottom: 96px;', false, ['GRAB', 'KeyG']],
+  ['SHD', 'KeyH', 'right: 14px; bottom: 16px;', false, ['FALL', 'KeyH']],
   ['JUMP', 'KeyW', 'right: 92px; bottom: 114px;'],
   // Attack and special together: the super, when the meter is full.
-  ['SUPER', 'KeyF KeyG', 'right: 150px; bottom: 76px;'],
+  ['SUPER', 'KeyF KeyG', 'right: 150px; bottom: 76px;', false, ['SHOUT', 'KeyE']],
   // The small menu buttons sit in a row along the top and wrap if needed.
   ['FIGHT', 'Enter', '', true],
   ['MENU', 'Escape', '', true],
-  ['RIVAL', 'KeyP', '', true],
-  ['FOE', 'ArrowRight', '', true],
+  ['ARENA', 'Tab', '', true, ['BRAWL', 'Tab']],
+  ['RIVAL', 'KeyP', '', true, ['+CPU 2', 'Digit2']],
+  ['FOE', 'ArrowRight', '', true, ['+CPU 3', 'Digit3']],
   ['HELP', 'KeyI', '', true],
   ['MAKE', 'KeyC', '', true],
   ['ONLINE', 'KeyO', '', true],
-  ['REPLAY', 'KeyR', '', true],
-  ['ITEMS', 'KeyT', '', true],
-  ['LOOK', 'KeyV', '', true],
+  ['REPLAY', 'KeyR', '', true, ['+CPU 4', 'Digit4']],
+  ['ITEMS', 'KeyT', '', true, ['LEVELS', 'KeyN']],
+  ['LOOK', 'KeyV', '', true, ['CHALLENGES', 'KeyQ']],
   ['P3', 'Digit3', '', true],
   ['P4', 'Digit4', '', true],
 ];
+
+interface TouchButton {
+  el: HTMLButtonElement;
+  brawl: [string, string];
+  arena: [string, string] | null;
+}
+
+const made: TouchButton[] = [];
+let arenaMode = false;
+
+/** Change the on-screen buttons for the arena (true) or the brawl (false). */
+export function setTouchArena(on: boolean): void {
+  arenaMode = on;
+  for (const b of made) {
+    const [label] = on ? (b.arena ?? b.brawl) : b.brawl;
+    b.el.textContent = label;
+    // Small brawl buttons with no arena use are hidden in the arena.
+    b.el.style.display = on && !b.arena && b.el.classList.contains('small') && !KEEP.includes(b.brawl[1]) ? 'none' : '';
+  }
+}
+
+/** Small buttons that both modes use with the same keys. */
+const KEEP = ['Enter', 'Escape', 'KeyI', 'KeyC', 'KeyO'];
 
 function press(type: 'keydown' | 'keyup', code: string): void {
   window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
@@ -65,22 +93,27 @@ export function initTouch(): void {
   bar.className = 'bar';
   root.appendChild(bar);
 
-  for (const [text, code, position, small] of BUTTONS) {
+  for (const [text, code, position, small, arena] of BUTTONS) {
     const button = document.createElement('button');
     button.textContent = text;
     button.style.cssText = position;
     if (small) button.className = 'small';
+    const entry: TouchButton = { el: button, brawl: [text, code], arena: arena ?? null };
+    made.push(entry);
+    // The keys of a press are kept, so the same keys are let go even if the mode changed.
+    let pressedKeys: string[] = [];
     const down = (e: Event) => {
       e.preventDefault();
       if (button.classList.contains('held')) return;
       button.classList.add('held');
-      for (const c of code.split(' ')) press('keydown', c);
+      pressedKeys = (arenaMode && entry.arena ? entry.arena[1] : code).split(' ');
+      for (const c of pressedKeys) press('keydown', c);
     };
     const up = (e: Event) => {
       e.preventDefault();
       if (!button.classList.contains('held')) return;
       button.classList.remove('held');
-      for (const c of code.split(' ')) press('keyup', c);
+      for (const c of pressedKeys) press('keyup', c);
     };
     button.addEventListener('pointerdown', down);
     button.addEventListener('pointerup', up);

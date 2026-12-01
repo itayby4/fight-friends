@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { validateCharacter } from '../src/balance/validate';
-import { fitCharacter, fitStats } from '../src/forge/fit';
+import { cleanShout, fitCharacter, fitStats } from '../src/forge/fit';
 import { designInstructions, parseDesign, partsSheetPrompt, PhotoError } from '../src/forge/prompts';
 import { roster } from '../src/game/roster';
 import { BUDGET, STAT_MAX, STAT_NAMES, toRaw } from '../src/sim/character';
@@ -113,6 +113,20 @@ describe('fitCharacter', () => {
     expect(fit.report.ok).toBe(true);
   }, SLOW);
 
+  it('keeps a shout word that the game can read, and drops one that it cannot', () => {
+    expect(cleanShout('  coffee   time!!! ')).toBe('COFFEE TIME!');
+    expect(cleanShout('Ça va?')).toBe('A VA?');
+    expect(cleanShout('@@@')).toBeNull();
+    expect(cleanShout(42)).toBeNull();
+    const fit = fitCharacter({ name: 'Dana', shout: 'coffee time!!!' });
+    expect(fit.raw.shout).toBe('COFFEE TIME!');
+    expect(fit.report.character?.shout).toBe('COFFEE TIME!');
+    // With no shout, the file has none and the game makes one from the name.
+    const plain = fitCharacter({ name: 'Dana', shout: '###' });
+    expect(plain.raw.shout).toBeUndefined();
+    expect(plain.report.character?.shout).toBe('DANA!');
+  }, SLOW);
+
   it('makes every random draft fair', () => {
     const random = rng(20261129);
     const pick = (min: number, max: number) => Math.round(min + random() * (max - min));
@@ -170,6 +184,7 @@ describe('the photo prompts', () => {
 
   it('writes prompts that hold the name and the background', () => {
     expect(designInstructions('Dana')).toContain('"name": "Dana"');
+    expect(designInstructions('Dana')).toContain('"shout": ""');
     const design = parseDesign('{"character": {}, "sheet": {"background": "green"}}');
     const prompt = partsSheetPrompt('Dana', design.sheet);
     expect(prompt).toContain('The character is Dana,');

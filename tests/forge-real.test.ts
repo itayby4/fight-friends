@@ -167,6 +167,44 @@ describe('forge server, pipefx mode', () => {
     expect(f.calls.video.length).toBe(2);
   }, SLOW);
 
+  it('makes an arena fighter with no video, and films its moves later when the player asks', async () => {
+    const f = fakes({ balance: 6 });
+    const base = await start(f);
+    expect((await call(base, '/')).data.puppet).toEqual({ credits: 5, minutes: 2 });
+    const id = String((await call(base, '/fighters', { name: 'Arena', photo: PHOTO, clips: [] })).data.id);
+    let view = await finish(base, id);
+    expect(view.state).toBe('done');
+    expect(validateCharacter(view.character).errors).toEqual([]);
+    expect(view.picture).toBe(`data:image/png;base64,${Buffer.from('sheet').toString('base64')}`);
+    // The look and the two pictures are made. No video is asked for.
+    expect(f.calls.look).toBe(1);
+    expect(f.calls.picture).toBe(2);
+    expect(f.calls.video.length).toBe(0);
+    expect(view.clips.every((c) => c.state === 'skip')).toBe(true);
+    expect(view.steps.filter((s) => s.state === 'done').map((s) => s.key)).toEqual(['look', 'body', 'pose']);
+    expect(view.note).toBeNull();
+    expect(view.again).toEqual({ clips: 17, credits: 68 });
+
+    // Later, from the brawl: the moves are filmed for the same fighter.
+    f.cloud.balance = async () => 500;
+    expect((await call(base, `/fighters/${id}/film`, {})).status).toBe(200);
+    view = await finish(base, id);
+    expect(view.clips.every((c) => c.state === 'done')).toBe(true);
+    expect(view.again).toBeNull();
+    expect(f.calls.look).toBe(1);
+    expect(f.calls.picture).toBe(2);
+    expect(f.calls.video.length).toBe(17);
+  }, SLOW);
+
+  it('does not start an arena fighter when the account has less than its 5 credits', async () => {
+    const f = fakes({ balance: 4 });
+    const base = await start(f);
+    const view = await finish(base, String((await call(base, '/fighters', { name: 'A', photo: PHOTO, clips: [] })).data.id));
+    expect(view.state).toBe('failed');
+    expect(view.error).toBe('This costs about 5 PipeFX credits. The account has 4.');
+    expect(f.calls.look).toBe(0);
+  }, SLOW);
+
   it('does not start when the account has too few credits', async () => {
     const f = fakes({ balance: 20 });
     const base = await start(f);

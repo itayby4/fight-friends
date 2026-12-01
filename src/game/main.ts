@@ -27,7 +27,19 @@ import { drawHelp, drawMatch, drawTitle, SCREEN_H, SCREEN_W, type TitleCard } fr
 import { idlePose, poseOf } from './sprites';
 import { rejected, roster } from './roster';
 import { stages, type StageInfo } from './stages';
-import { initTouch, isTouch } from './touch';
+import { initTouch, isTouch, setTouchArena } from './touch';
+import {
+  arenaDebug,
+  arenaDraw,
+  arenaKeyDown,
+  arenaOverlayOpen,
+  arenaTick,
+  closeArenaOverlays,
+  enterArena,
+  initArena,
+  isArenaActive,
+  leaveArena,
+} from './arena/mode';
 
 const TICK_MS = 1000 / 60;
 /** Never run more than this many ticks in one frame, so a slow frame cannot snowball. */
@@ -204,7 +216,31 @@ initOnline(
     clearScene();
   },
 );
-setInputBlocker(() => isCreatorOpen() || isMakerOpen() || isOnlineOpen());
+setInputBlocker(() => isCreatorOpen() || isMakerOpen() || isOnlineOpen() || arenaOverlayOpen() || isArenaActive());
+
+initArena({
+  roster,
+  toBrawl() {
+    leaveArena();
+    setTouchArena(false);
+    fixPicks();
+  },
+  openPhotoMaker(done) {
+    openMaker({ arena: true, onDone: done });
+  },
+  overlayOpen: () => isCreatorOpen() || isMakerOpen() || isOnlineOpen(),
+});
+
+/** Open the arena: the second way to play, with one hit and junk weapons. */
+function openArenaMode(): void {
+  if (online) closeOnline();
+  online = null;
+  state = null;
+  helpOpen = false;
+  clearScene();
+  setTouchArena(true);
+  enterArena();
+}
 
 window.addEventListener('keydown', (e) => {
   if (isCreatorOpen()) {
@@ -220,8 +256,25 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') closeOnline();
     return;
   }
+  if (arenaOverlayOpen()) {
+    if (e.code === 'Escape') closeArenaOverlays();
+    return;
+  }
   if (e.repeat || isTyping(e)) return;
   unlockAudio();
+  if (isArenaActive()) {
+    if (e.code === 'KeyM') toggleMute();
+    else if (e.code === 'KeyB' || e.code === 'F1') {
+      e.preventDefault();
+      debug = !debug;
+    } else arenaKeyDown(e);
+    return;
+  }
+  if (e.code === 'Tab' && state === null && !helpOpen) {
+    e.preventDefault();
+    openArenaMode();
+    return;
+  }
   if (helpOpen) {
     // Any key closes the how-to-play page.
     helpOpen = false;
@@ -286,6 +339,10 @@ const events: SimEvent[] = [];
 /** One tick of the game: read the players' buttons and advance the fight. */
 function tick(): void {
   frame++;
+  if (isArenaActive()) {
+    arenaTick();
+    return;
+  }
   events.length = 0;
   if (online) {
     // Online, this player always uses the player 1 keys.
@@ -324,6 +381,10 @@ function tick(): void {
 }
 
 function draw(): void {
+  if (isArenaActive()) {
+    arenaDraw(ctx);
+    return;
+  }
   if (state) {
     const net = online
       ? {
@@ -345,7 +406,25 @@ function draw(): void {
       ? 'P3 / P4: ADD COMPUTER PLAYERS'
       : '3 / 4: ADD PLAYER 3 OR 4 (COMPUTER OR GAMEPAD)    P: PLAYER 2';
     drawTitle(ctx, frame, cards, stages[stagePick], rejected.length, notice, itemsOn, extraHint);
+    drawArenaBadge();
   }
+}
+
+/** A small sign on the title screen that points to the arena. */
+function drawArenaBadge(): void {
+  const label = isTouch ? 'NEW: ARENA (TAP ARENA)' : 'NEW: ARENA MODE   PRESS TAB';
+  ctx.font = 'bold 9px "Courier New", monospace';
+  const w = Math.ceil(ctx.measureText(label).width) + 12;
+  const x = SCREEN_W - w - 6;
+  const y = 6;
+  ctx.fillStyle = '#1b1020';
+  ctx.fillRect(x - 1, y - 1, w + 2, 16);
+  ctx.fillStyle = Math.floor(frame / 30) % 2 ? '#ffb347' : '#ffd43b';
+  ctx.fillRect(x, y, w, 14);
+  ctx.fillStyle = '#1b1020';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + w / 2, y + 7);
 }
 
 function loop(now: number): void {
@@ -378,6 +457,11 @@ if (import.meta.env.DEV) {
       get online() {
         return online;
       },
+      /** The arena match being played, if any. */
+      get arena() {
+        return arenaDebug();
+      },
+      openArena: () => openArenaMode(),
       /** Show fighter animation frame by frame (see animlab.ts). */
       async lab(pick = 0, only: string[] = [], columns = 10) {
         const lab = await import('./animlab');
@@ -412,6 +496,9 @@ if (import.meta.env.DEV) {
     },
   });
 }
+
+// "?arena" in the page address opens the arena at once.
+if (location.search.includes('arena')) openArenaMode();
 
 if (import.meta.env.DEV && location.search.includes('animtest')) {
   void import('./animlab').then((lab) => lab.showCompare(roster.find((c) => c.name === 'Scrapper') ?? roster[0]));

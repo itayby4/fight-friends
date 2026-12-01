@@ -69,11 +69,18 @@ export interface Provider {
   /** About how much one fighter costs, in PipeFX credits, and how long it takes. */
   credits: number;
   minutes: number;
+  /** The same for a fighter with no video clips (the look and the puppet parts only). */
+  puppet: { credits: number; minutes: number };
   /** Why this provider cannot work now, for the player, or null when it can. */
   problem?(): string | null;
   /** How long a job is kept, in milliseconds. Two hours when it is not given. */
   life?: number;
-  run(job: Job, photo: string): Promise<void>;
+  /**
+   * Make the fighter. `clips` lists the actions to film: with no list, all of
+   * them; with an empty list, none (the arena needs only the look and the
+   * puppet parts). The actions that are not filmed are 'skip' from the start.
+   */
+  run(job: Job, photo: string, clips?: readonly ClipKey[]): Promise<void>;
   /** Film the actions that are missing (`view.again`) one more time: all of them, or only the ones in `only`. */
   again?(job: Job, only?: readonly ClipKey[]): Promise<void>;
   /** The jobs that were kept from an earlier run of the server. */

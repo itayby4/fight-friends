@@ -10,6 +10,13 @@
 //
 // The form with every number (creator.ts) opens on top of this, for players
 // who want it.
+//
+// The arena opens the same screens with openMaker({ arena: true }). In the
+// arena every body is the same, so an arena fighter is only its look: the
+// forge makes the look and the puppet parts and films no video (about 5
+// credits). There are no stats screens, and PLAY goes back to the arena. The
+// fighter is saved like any other. Its moves can be filmed later: the brawl's
+// list of saved fighters then has a FILM MOVES button.
 
 import { CLIPS, type ClipKey, type ClipMeta, type ForgeInfo, type JobView } from '../forge/job';
 import { loadCharacter, STAT_MAX, STAT_NAMES, type CharacterDef } from '../sim/character';
@@ -28,8 +35,15 @@ type Screen = 'start' | 'photo' | 'wait' | 'done' | 'failed';
 
 /** Where the id of a running job is kept, so a reload of the page does not lose a paid fighter. */
 const JOB_KEY = 'fight-friends-job';
+/**
+ * Saved fighters whose moves are not all filmed: the name and the id of the
+ * job on the forge server. The forge can film the missing moves later.
+ */
+const LATER_KEY = 'fight-friends-film-later';
 /** How much each step counts in the progress bar. The filming is most of the wait. */
 const WEIGHT: Record<string, number> = { look: 8, body: 9, pose: 5, film: 72, cut: 6 };
+/** The steps of a job that films no clips. */
+const PUPPET_STEPS: readonly string[] = ['look', 'body', 'pose'];
 const TIPS = [
   'Attacks beat grabs, grabs beat shields, and shields beat attacks.',
   'Every fighter gets the same 100 points. Yours is as strong as all the others.',
@@ -39,6 +53,14 @@ const TIPS = [
   'Hit and get hit to fill the super meter. Then press attack and special together.',
   'While you shield, tap left or right to roll away.',
   'Your fighter is fair by design: strong attacks are slow, and fast attacks are weak.',
+];
+const ARENA_TIPS = [
+  'In the arena, one hit takes a fighter out. Be the last one standing.',
+  'Everyone starts with empty hands. Run for the junk on the level.',
+  'A pipe bomb goes off in your hands too. Throw it fast.',
+  'A bucket on your head stops one shot.',
+  'A thrown crate knocks a fighter over.',
+  'The first to win ten rounds wins the match.',
 ];
 
 const CSS = `
@@ -164,6 +186,14 @@ let root: HTMLDivElement | null = null;
 let screen: Screen = 'start';
 let onChange: () => void = () => {};
 let onPlay: (name: string) => void = () => {};
+/** True when the arena opened the screens. */
+let arena = false;
+/** The arena's PLAY: called with the name of the saved fighter. */
+let onArenaDone: ((name: string) => void) | null = null;
+/** True when the job films no clips: only the look and the puppet parts. */
+let noFilm = false;
+/** A line for the start screen, when FILM MOVES did not work. */
+let startNote = '';
 
 let info: ForgeInfo | null = null;
 let infoAsked = false;
@@ -198,6 +228,34 @@ function esc(value: unknown): string {
 
 function $(selector: string): HTMLElement | null {
   return root?.querySelector(selector) ?? null;
+}
+
+/** The saved fighters whose moves the forge can still film: name -> job id. */
+function laterJobs(): Record<string, string> {
+  try {
+    const map: unknown = JSON.parse(localStorage.getItem(LATER_KEY) ?? '{}');
+    if (typeof map !== 'object' || map === null || Array.isArray(map)) return {};
+    return Object.fromEntries(Object.entries(map).filter(([, id]) => typeof id === 'string')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+/** Keep the job of a saved fighter that has moves to film, or forget it (id null). */
+function rememberLater(name: string, id: string | null): void {
+  const map = laterJobs();
+  if (id) map[name] = id;
+  else delete map[name];
+  try {
+    localStorage.setItem(LATER_KEY, JSON.stringify(map));
+  } catch {
+    // Without storage the moves cannot be filmed later. The fighter itself is saved.
+  }
+}
+
+/** True when a job films no clips: every action is 'skip' from the start. */
+function puppetOnly(view: JobView): boolean {
+  return view.clips.every((c) => c.state === 'skip');
 }
 
 // ── Drawing ──────────────────────────────────────────────────
@@ -262,17 +320,20 @@ function drawHero(): void {
   ground(ctx, w, h, floor);
 
   // The ready screen: the player tries the fighter, until a click on a move shows that move.
-  if (screen === 'done' && character && !heroPicked) {
+  // The arena has other controls, so its ready screen only shows the fighter.
+  if (screen === 'done' && character && !heroPicked && !arena) {
     if (!practice) practice = createPractice(character, character);
     practice.update(performance.now());
     practice.draw(ctx, w, floor);
     return;
   }
+  const shout = arena && screen === 'done' && character ? character.shout : '';
 
   const strip = heroClip ? strips.get(heroClip) : undefined;
   const meta = heroClip ? metaOf(heroClip) : null;
   if (strip && meta && strip.img.complete && job) {
     drawStrip(ctx, strip.img, meta, frameOf(meta), w / 2, floor, 2 / job.px);
+    if (shout) drawShout(ctx, w / 2 + 44, 14, shout);
     return;
   }
   if (character && job?.picture) {
@@ -282,6 +343,7 @@ function drawHero(): void {
     ctx.scale(2, 2);
     drawFighterArt(ctx, character, idlePose(character, tick), 0, 0, 1, false);
     ctx.restore();
+    if (shout) drawShout(ctx, w / 2 + 44, 14, shout);
     return;
   }
   if (photoImage) {
@@ -298,6 +360,24 @@ function drawHero(): void {
     ctx.fillStyle = 'rgba(255, 212, 59, 0.85)';
     ctx.fillRect(px, scan, pw, 2);
   }
+}
+
+/** A speech bubble with the shout word, its top middle at (x, y). */
+function drawShout(ctx: CanvasRenderingContext2D, x: number, y: number, word: string): void {
+  ctx.font = 'bold 16px "Courier New", monospace';
+  const bw = Math.ceil(ctx.measureText(word).width) + 18;
+  const bh = 26;
+  const left = Math.round(Math.min(ctx.canvas.width - bw - 4, Math.max(4, x - bw / 2)));
+  ctx.fillStyle = '#1b1020';
+  ctx.fillRect(left - 2, y - 2, bw + 4, bh + 4);
+  ctx.fillRect(left + 10, y + bh, 10, 8);
+  ctx.fillStyle = '#fff8e7';
+  ctx.fillRect(left, y, bw, bh);
+  ctx.fillRect(left + 12, y + bh, 6, 5);
+  ctx.fillStyle = '#1a1423';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(word, left + bw / 2, y + bh / 2 + 1);
 }
 
 function drawTiles(): void {
@@ -381,7 +461,10 @@ function header(title: string, sub = ''): string {
 /** Why no fighter can be made from a photo now, or an empty text when one can. */
 function offLine(): string {
   if (!forgeServer) return NO_SERVER;
-  return infoAsked && !info ? 'The forge server does not answer now. Try again in a moment.' : '';
+  if (infoAsked && !info) return 'The forge server does not answer now. Try again in a moment.';
+  // An older forge server would film every move for a fighter that asks for none, at the full price.
+  if (arena && info && !info.puppet) return 'This forge server cannot make an arena fighter yet. It needs an update.';
+  return '';
 }
 
 function costLine(): string {
@@ -389,15 +472,20 @@ function costLine(): string {
   if (off) return `<span class="warn">${esc(off)}</span>`;
   if (!info) return '';
   if (info.test) return '<span class="warn">TEST MODE: no model runs and nothing is paid. Every photo gives the same test fighter.</span>';
+  if (arena && info.puppet) {
+    return `Uses about <b>${info.puppet.credits} PipeFX credits</b> and takes about <b>${info.puppet.minutes} minutes</b>.`;
+  }
   return `Uses about <b>${info.credits} PipeFX credits</b> and takes about <b>${info.minutes} minutes</b>.`;
 }
 
 function buildStart(): string {
   const saved = loadSaved();
+  const later = forgeServer ? laterJobs() : {};
   const mine = saved
     .map(
       (c) => `<div class="f"><canvas data-mine="${esc(c.name)}" width="150" height="110"></canvas>
         <div class="n">${esc(c.name)}</div>
+        ${later[String(c.name)] ? `<button class="quiet" data-later="${esc(c.name)}">FILM MOVES</button>` : ''}
         <button class="quiet" data-edit="${esc(c.name)}">CHANGE</button><button class="quiet" data-delete="${esc(c.name)}">DELETE</button></div>`,
     )
     .join('');
@@ -418,12 +506,20 @@ function buildStart(): string {
           <div class="line">Set the look, the stats and every attack number yourself.</div></div>
       </button>
     </div>
-    ${saved.length > 0 ? `<h2>YOUR FIGHTERS</h2><div class="mine">${mine}</div>` : ''}`;
+    ${saved.length > 0 ? `<h2>YOUR FIGHTERS</h2><div class="mine">${mine}</div>` : ''}
+    ${startNote ? `<div class="bad">${esc(startNote)}</div>` : ''}`;
 }
 
 function buildPhoto(): string {
   const nameOk = fighterName.trim() !== '';
-  return `${header('A FIGHTER FROM A PHOTO')}
+  const hints = arena
+    ? `<li>The whole body is best. The face and the clothes must be clear.</li>
+            <li>In the arena every body is the same: your fighter brings its look and a shout.</li>
+            <li>The game does not keep the photo.</li>`
+    : `<li>The whole body is best. The face and the clothes must be clear.</li>
+            <li>Things in the photo become attacks: a guitar, a dog, a coffee cup.</li>
+            <li>The game does not keep the photo.</li>`;
+  return `${header(arena ? 'YOUR ARENA FIGHTER' : 'A FIGHTER FROM A PHOTO')}
     <div class="two">
       <div class="drop${photo ? ' has' : ''}" id="mk-drop">
         ${
@@ -438,9 +534,7 @@ function buildPhoto(): string {
         <div class="num${nameOk ? ' ok' : ''}" id="mk-n1"><div class="n">1</div><div class="b"><div class="t">The name of your fighter</div>
           <input type="text" id="mk-name" maxlength="24" placeholder="Type a name" value="${esc(fighterName)}"></div></div>
         <div class="num${photo ? ' ok' : ''}"><div class="n">2</div><div class="b"><div class="t">One photo of one person</div>
-          <ul><li>The whole body is best. The face and the clothes must be clear.</li>
-            <li>Things in the photo become attacks: a guitar, a dog, a coffee cup.</li>
-            <li>The game does not keep the photo.</li></ul></div></div>
+          <ul>${hints}</ul></div></div>
         <div class="num"><div class="n">3</div><div class="b"><div class="t">Press the button and wait</div>
           <div class="note" style="margin-top:6px">${costLine()}</div>
           <div style="margin-top:14px"><button class="go" id="mk-go" data-do="go"${nameOk && photo && !offLine() ? '' : ' disabled'}>MAKE MY FIGHTER</button></div>
@@ -448,7 +542,7 @@ function buildPhoto(): string {
       </div>
     </div>
     <input type="file" id="mk-file" accept="image/jpeg,image/png,image/webp" style="display:none">
-    <div class="actions"><button class="quiet" data-do="start">&lt; BACK</button></div>`;
+    ${arena ? '' : '<div class="actions"><button class="quiet" data-do="start">&lt; BACK</button></div>'}`;
 }
 
 function tileHtml(key: ClipKey, label: string): string {
@@ -457,23 +551,29 @@ function tileHtml(key: ClipKey, label: string): string {
       <div class="l">${esc(label)}</div><div class="m" id="mk-m-${key}"></div></button>`;
 }
 
+function tips(): string[] {
+  return arena ? ARENA_TIPS : TIPS;
+}
+
 function buildWait(): string {
   const steps = (job?.steps ?? [])
+    .filter((s) => !noFilm || PUPPET_STEPS.includes(s.key))
     .map((s) => `<li id="mk-s-${s.key}"><span class="dot"></span><span>${esc(s.label)}</span><span class="count" id="mk-c-${s.key}"></span></li>`)
     .join('');
+  const back = arena ? 'If the page closes, come back here: your fighter waits for you.' : 'If the page closes, open MAKE A FIGHTER again: your fighter waits for you.';
   return `${header(`MAKING ${fighterName.toUpperCase()}`)}
     <div class="bar"><div id="mk-bar"></div></div>
     <div class="barline"><span><b id="mk-pct">0%</b> <span id="mk-now"></span></span><span id="mk-left"></span></div>
     <div class="two" style="margin-top:20px">
       <div>
         <div class="hero"><canvas id="mk-hero" width="320" height="230"></canvas><div class="herocap" id="mk-cap"></div></div>
-        <div class="story" id="mk-story"></div>
-        <div class="tip"><b>TIP</b> <span id="mk-tip">${esc(TIPS[0])}</span></div>
+        ${arena ? '' : '<div class="story" id="mk-story"></div>'}
+        <div class="tip"><b>TIP</b> <span id="mk-tip">${esc(tips()[0])}</span></div>
       </div>
       <div>
         <ul class="steps">${steps}</ul>
-        <div class="tiles">${CLIPS.map((c) => tileHtml(c.key, c.label)).join('')}</div>
-        <div class="note" style="margin-top:14px">Keep this page open. ${job?.test ? '<span class="warn">TEST MODE: this is a test fighter, and nothing is paid.</span>' : 'If the page closes, open MAKE A FIGHTER again: your fighter waits for you.'}</div>
+        ${noFilm ? '' : `<div class="tiles">${CLIPS.map((c) => tileHtml(c.key, c.label)).join('')}</div>`}
+        <div class="note" style="margin-top:14px">Keep this page open. ${job?.test ? '<span class="warn">TEST MODE: this is a test fighter, and nothing is paid.</span>' : back}</div>
       </div>
     </div>`;
 }
@@ -517,17 +617,50 @@ function buildDone(): string {
     </div>`;
 }
 
+/** The ready screen of an arena fighter: the fighter, its shout and PLAY. No stats: in the arena all bodies are the same. */
+function buildArenaDone(): string {
+  const again = job?.again && job.state === 'done' ? job.again : null;
+  return `${header(`${fighterName.toUpperCase()} IS READY`)}
+    <div class="two">
+      <div>
+        <div class="hero"><canvas id="mk-hero" width="320" height="230"></canvas><div class="herocap" id="mk-cap"></div></div>
+      </div>
+      <div>
+        <p class="sub" style="font-size:18px;color:#fff">In the arena every body is the same. Your fighter brings its look and its shout.</p>
+        <p class="note">PLAY saves the fighter with your other fighters, so the brawl can use it too.
+          ${again ? `Its moves for the brawl are not filmed yet. To film them later, press C in the brawl and pick FILM MOVES (about ${again.credits} PipeFX credits).` : ''}</p>
+        ${job?.note ? `<div class="note warn" style="margin-top:12px">${esc(job.note)}</div>` : ''}
+        <div class="actions">
+          <button class="go" data-do="play">PLAY</button>
+          <button class="quiet" data-do="again">MAKE ANOTHER</button>
+        </div>
+        <div class="bad" id="mk-problem">${esc(problem)}</div>
+      </div>
+    </div>`;
+}
+
 function buildFailed(): string {
   return `${header('THAT DID NOT WORK')}
     <p class="sub" style="font-size:18px;color:#fff">${esc(problem || 'The fighter could not be made.')}</p>
-    <div class="actions"><button class="go" data-do="photo">TRY AGAIN</button><button class="quiet" data-do="start">&lt; BACK</button></div>`;
+    <div class="actions"><button class="go" data-do="photo">TRY AGAIN</button>${arena ? '' : '<button class="quiet" data-do="start">&lt; BACK</button>'}</div>`;
 }
 
 function show(next: Screen): void {
   if (!root) return;
   screen = next;
+  if (next !== 'start') startNote = '';
   root.innerHTML = `<div class="page">${
-    next === 'start' ? buildStart() : next === 'photo' ? buildPhoto() : next === 'wait' ? buildWait() : next === 'done' ? buildDone() : buildFailed()
+    next === 'start'
+      ? buildStart()
+      : next === 'photo'
+        ? buildPhoto()
+        : next === 'wait'
+          ? buildWait()
+          : next === 'done'
+            ? arena
+              ? buildArenaDone()
+              : buildDone()
+            : buildFailed()
   }</div>`;
   root.scrollTop = 0;
   if (next === 'photo') ($('#mk-name') as HTMLInputElement | null)?.focus();
@@ -538,8 +671,11 @@ function show(next: Screen): void {
 
 function percent(view: JobView): number {
   let done = 0;
-  for (const step of view.steps) {
-    const weight = WEIGHT[step.key] ?? 0;
+  // A job with no clips has only the first steps: they make the whole bar.
+  const steps = noFilm ? view.steps.filter((s) => PUPPET_STEPS.includes(s.key)) : view.steps;
+  const total = steps.reduce((sum, s) => sum + (WEIGHT[s.key] ?? 0), 0) || 100;
+  for (const step of steps) {
+    const weight = ((WEIGHT[step.key] ?? 0) * 100) / total;
     if (step.state === 'done') done += weight;
     else if (step.key === 'film') {
       const ready = view.clips.filter((c) => c.state === 'done' || c.state === 'skip').length + view.clips.filter((c) => c.state === 'work').length * 0.4;
@@ -553,7 +689,7 @@ function timeLeft(pct: number): string {
   const elapsed = (Date.now() - startedAt) / 1000;
   if (pct >= 100) return '';
   // The first guess comes from the server. After a while the real speed is the better guide.
-  const guess = (info?.minutes ?? 0) * 60;
+  const guess = ((noFilm ? info?.puppet?.minutes : info?.minutes) ?? 0) * 60;
   const seconds = pct >= 12 && elapsed > 8 ? (elapsed * (100 - pct)) / pct : guess > 0 ? guess * (1 - pct / 100) : -1;
   if (seconds < 0) return '';
   if (seconds < 50) return 'less than a minute left';
@@ -669,13 +805,17 @@ function updateJob(): void {
   const moveName = $(`#mk-m-${heroClip ?? ''}`)?.textContent;
   set(
     '#mk-cap',
-    screen === 'done' && character && !heroPicked
+    screen === 'done' && arena && character
+      ? `${fighterName} shouts ${character.shout} in the arena.`
+      : screen === 'done' && character && !heroPicked
       ? `You control ${fighterName}. Use the keys below.`
       : heroClip && strips.has(heroClip)
         ? `${label}${moveName ? `: ${moveName}` : ''}${screen === 'done' ? '   (press a game key to play again)' : ''}`
         : view.picture
         ? view.state === 'working'
-          ? 'Your body is ready. The camera rolls...'
+          ? noFilm
+            ? 'Your body is drawn. Now it stands up...'
+            : 'Your body is ready. The camera rolls...'
           : 'The puppet look. No move is filmed yet.'
         : photoImage
           ? 'Reading your photo...'
@@ -750,10 +890,12 @@ function resetJob(): void {
   heroPicked = false;
 }
 
-function watch(id: string, view: JobView): void {
+function watch(id: string, view: JobView, films?: boolean): void {
   jobId = id;
   job = view;
   fighterName = view.name;
+  // A job that films no clips marks every clip 'skip' from its start.
+  noFilm = films === undefined ? puppetOnly(view) : !films;
   startedAt = Date.now();
   show('wait');
   pollTimer = window.setTimeout(() => void poll(), 400);
@@ -771,9 +913,11 @@ async function go(): Promise<void> {
   problem = '';
   resetJob();
   try {
-    const id = await startFighter(photo, name, name);
+    // The arena films no clip: only the look and the puppet parts are made.
+    const films = !arena;
+    const id = await startFighter(photo, name, name, films ? undefined : []);
     localStorage.setItem(JOB_KEY, id);
-    watch(id, await readFighter(id));
+    watch(id, await readFighter(id), films);
   } catch (e) {
     problem = e instanceof PhotoError ? e.message : 'Something went wrong. Try again.';
     show('photo');
@@ -798,6 +942,9 @@ async function film(only?: ClipKey[]): Promise<void> {
   problem = '';
   try {
     await filmAgain(id, only);
+    // The moves are paid for now: a reload of the page must find this job again.
+    localStorage.setItem(JOB_KEY, id);
+    noFilm = false;
     job = await readFighter(id);
     if (jobId !== id) return;
     if (only) {
@@ -841,12 +988,39 @@ async function play(): Promise<void> {
     if (el) el.textContent = e instanceof Error ? e.message : 'The fighter could not be saved.';
     return;
   }
+  // Moves that are not filmed can be filmed later, from the list of saved fighters.
+  rememberLater(name, job?.again && jobId ? jobId : null);
   localStorage.removeItem(JOB_KEY);
   resetJob();
   screen = 'start';
   onChange();
+  const done = arena && onArenaDone ? onArenaDone : onPlay;
   closeMaker();
-  onPlay(name);
+  done(name);
+}
+
+/** FILM MOVES on a saved fighter: open its job again, so its missing moves can be filmed. */
+async function filmLater(name: string): Promise<void> {
+  const id = laterJobs()[name];
+  if (!id) return;
+  startNote = '';
+  try {
+    const view = await readFighter(id);
+    if (!isMakerOpen() || screen !== 'start') return;
+    if (!view.again) {
+      rememberLater(name, null);
+      startNote = `${name} has no moves to film.`;
+      return show('start');
+    }
+    resetJob();
+    watch(id, view);
+  } catch (e) {
+    if (e instanceof PhotoError && e.message === 'no such fighter') {
+      rememberLater(name, null);
+      startNote = `The forge does not keep ${name} any more, so its moves cannot be filmed.`;
+    } else startNote = e instanceof PhotoError ? e.message : 'Something went wrong. Try again.';
+    if (isMakerOpen() && screen === 'start') show('start');
+  }
 }
 
 async function pickPhoto(file: Blob): Promise<void> {
@@ -877,19 +1051,30 @@ export function closeMaker(): void {
   window.clearTimeout(pollTimer);
 }
 
-export function openMaker(): void {
+/**
+ * Open the screens.
+ *
+ * With no options, for the brawl: the start screen with both ways to make a
+ * fighter. With `arena: true`: straight to the photo screen. The forge then
+ * makes only the look and the puppet parts (no video), there are no stats
+ * screens, and PLAY calls `onDone` with the name of the saved fighter.
+ */
+export function openMaker(options?: { arena?: boolean; onDone?: (name: string) => void }): void {
   if (!root) return;
+  arena = options?.arena === true;
+  onArenaDone = arena ? options?.onDone ?? null : null;
   root.classList.add('open');
+  const first: Screen = arena ? 'photo' : 'start';
   // A fighter that is still being made comes first.
   const waiting = localStorage.getItem(JOB_KEY);
   if (jobId && job && (job.state === 'working' || screen === 'wait')) {
     show('wait');
     pollTimer = window.setTimeout(() => void poll(), 200);
   } else if (waiting && forgeServer) {
-    show('start');
+    show(first);
     readFighter(waiting).then(
       (view) => {
-        if (!isMakerOpen() || screen !== 'start') return;
+        if (!isMakerOpen() || screen !== first) return;
         resetJob();
         watch(waiting, view);
       },
@@ -900,7 +1085,7 @@ export function openMaker(): void {
       },
     );
   } else {
-    show(screen === 'done' && job ? 'done' : 'start');
+    show(screen === 'done' && job ? 'done' : first);
   }
   void forgeInfo().then((answer) => {
     info = answer;
@@ -925,11 +1110,12 @@ export function initMaker(changed: () => void, playNow: (name: string) => void):
   document.body.appendChild(root);
 
   root.addEventListener('click', (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-do],[data-clip],[data-edit],[data-delete],#mk-drop');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-do],[data-clip],[data-edit],[data-delete],[data-later],#mk-drop');
     if (!el) return;
     const action = el.dataset.do;
     if (action === 'close') {
-      if (screen === 'wait' && !window.confirm('Your fighter is still being made. Close this screen? You can open it again with C.')) return;
+      const again = arena ? 'Your fighter waits for you here.' : 'You can open it again with C.';
+      if (screen === 'wait' && !window.confirm(`Your fighter is still being made. Close this screen? ${again}`)) return;
       closeMaker();
     } else if (action === 'start') show('start');
     else if (action === 'photo') {
@@ -961,6 +1147,8 @@ export function initMaker(changed: () => void, playNow: (name: string) => void):
         tick = 0;
         updateJob();
       }
+    } else if (el.dataset.later) {
+      void filmLater(el.dataset.later);
     } else if (el.dataset.edit) {
       const name = el.dataset.edit;
       const found = loadSaved().find((c) => c.name === name);
@@ -969,6 +1157,7 @@ export function initMaker(changed: () => void, playNow: (name: string) => void):
       const name = el.dataset.delete;
       if (!window.confirm(`Delete ${name} from this browser?`)) return;
       deleteSaved(name);
+      rememberLater(name, null);
       void savePack(name, null);
       onChange();
       show('start');
@@ -1008,7 +1197,7 @@ export function initMaker(changed: () => void, playNow: (name: string) => void):
   });
 
   // The keys of the game move the fighter on the practice stage of the ready screen.
-  const trying = (): boolean => isMakerOpen() && screen === 'done' && !!practice && !isCreatorOpen();
+  const trying = (): boolean => isMakerOpen() && screen === 'done' && !arena && !!practice && !isCreatorOpen();
   window.addEventListener('keydown', (e) => {
     if (!trying() || isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || !isPracticeKey(e.code)) return;
     // The arrow keys must not scroll the page, and a click on a move must give the stage back.
@@ -1034,7 +1223,8 @@ export function initMaker(changed: () => void, playNow: (name: string) => void):
       }
       if (screen === 'wait' && tick % 480 === 0) {
         const el = $('#mk-tip');
-        if (el) el.textContent = TIPS[tipAt++ % TIPS.length];
+        const list = tips();
+        if (el) el.textContent = list[tipAt++ % list.length];
       }
     }
     requestAnimationFrame(animate);

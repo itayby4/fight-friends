@@ -96,4 +96,10 @@ export interface ForgeInfo {
   /** About how much one fighter costs, in PipeFX credits, and how long it takes. */
   credits: number;
   minutes: number;
+  /**
+   * The same for a fighter with no video clips: only the look and the puppet
+   * parts (the steps before the videos). The arena needs no more. The clips
+   * can be filmed later. Not there on an older server.
+   */
+  puppet?: { credits: number; minutes: number };
 }

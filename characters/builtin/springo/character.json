@@ -1,6 +1,7 @@
 {
   "format": 2,
   "name": "Springo",
+  "shout": "BOING!",
   "author": "Fight Friends",
   "colors": { "body": "#9c36b5", "trim": "#c0eb75" },
   "look": { "skin": "green", "hair": "afro", "hairColor": "purple", "face": "shades", "headwear": "none", "outfit": "jacket" },

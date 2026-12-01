@@ -80,6 +80,23 @@ function cleanText(value: unknown, maxLength: number, fallback: string): string 
   return text.length > 0 ? text : fallback;
 }
 
+/**
+ * The arena shout word, in the form that loadCharacter accepts: capitals,
+ * numbers, spaces and ! ? . ' -, at most 12 characters. Null when nothing is
+ * left: the game then makes one from the name.
+ */
+export function cleanShout(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const shout = value
+    .toUpperCase()
+    .replace(/[^A-Z0-9 !?.'-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 12)
+    .trim();
+  return shout.length > 0 ? shout : null;
+}
+
 function cleanColor(value: unknown, fallback: string): string {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
 }
@@ -326,6 +343,7 @@ interface Parts {
   look: Partial<Record<LookPart, string>>;
   stats: Stats;
   superName: string | null;
+  shout: string | null;
   moves: Record<MoveName, MoveSpec>;
   extra: Partial<Record<ExtraMoveName, MoveSpec>>;
   special: SpecialSpec;
@@ -343,6 +361,7 @@ function toRawFile(p: Parts): Obj {
     special: structuredClone(p.special),
   };
   if (p.superName) raw.super = { name: p.superName };
+  if (p.shout) raw.shout = p.shout;
   return raw;
 }
 
@@ -388,6 +407,7 @@ export function fitCharacter(draft: unknown, fallbackName = 'New Fighter', fallb
     look,
     stats: fitStats(d.stats),
     superName: typeof superIn.name === 'string' ? cleanText(superIn.name, 20, '') || null : null,
+    shout: cleanShout(d.shout),
     moves: {} as Record<MoveName, MoveSpec>,
     extra: {},
     special: readSpecial(d.special),

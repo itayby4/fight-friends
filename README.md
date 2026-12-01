@@ -14,6 +14,13 @@ move cost formula has a known problem (see "Open problem" in
 
 ## What is in the game
 
+- **Two ways to play.** The **brawl** (below) is the full fighter: damage,
+  combos, nine attacks and supers. The **arena** (new, press Tab on the
+  title screen) is a party game: one hit takes a fighter out, everyone runs
+  for junk weapons on small tile levels, and the first to win 10 rounds wins.
+  It has 8 levels, 12 weapons, a level workshop with a level check,
+  challenges with medals, computer fighters, and online play for up to four.
+  See [docs/ARENA.md](docs/ARENA.md).
 - **Fair by design.** Every character gets the same 100 stat points and the
   same 75 move points. A checker rejects any character that goes over.
 - **Combos.** When an attack lands, cancel it into a different attack:

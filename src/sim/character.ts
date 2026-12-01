@@ -152,6 +152,11 @@ export interface CharacterDef {
   name: string;
   /** What the super move is called on screen. Only a name: every super of a kind is the same. */
   superName: string;
+  /**
+   * The word the fighter shouts in the arena, like "OI!". Only a look: it
+   * changes nothing in a fight. Made from the name when the file has none.
+   */
+  shout: string;
   author: string;
   colors: { body: string; trim: string };
   look: Look;
@@ -514,10 +519,18 @@ export function loadCharacter(raw: unknown): CharacterDef {
 
   const name = text(o, 'name', 24, 'character');
   const lookSeed = hashText(name);
+  let shout = defaultShout(name);
+  if (o.shout !== undefined) {
+    shout = text(o, 'shout', 12, 'character').toUpperCase();
+    if (!/^[A-Z0-9 !?.'-]+$/.test(shout)) {
+      throw new CharacterError('character.shout may only have letters, numbers, spaces and ! ? . \' -');
+    }
+  }
 
   return {
     name,
     superName,
+    shout,
     author: text(o, 'author', 40, 'character'),
     colors: { body: color(colors, 'body', 'colors'), trim: color(colors, 'trim', 'colors') },
     look: readLook(o.look, lookSeed),
@@ -562,7 +575,14 @@ export function toRaw(c: CharacterDef): Record<string, unknown> {
     special: structuredClone(c.spec.special),
   };
   if (named) raw.super = { name: c.superName };
+  if (c.shout !== defaultShout(c.name)) raw.shout = c.shout;
   return raw;
+}
+
+/** The shout word of a fighter whose file gives none: the first word of the name. */
+export function defaultShout(name: string): string {
+  const word = name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().split(/\s+/)[0] || 'HEY';
+  return `${word.slice(0, 10)}!`;
 }
 
 /** The move in a slot, or null for MoveSlot.None. */
