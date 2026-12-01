@@ -1,0 +1,58 @@
+{
+  "format": 2,
+  "name": "Dor",
+  "author": "Dor",
+  "colors": { "body": "#6fb89c", "trim": "#ff5e1a" },
+  "look": { "skin": "light", "hair": "short", "hairColor": "brown", "face": "mustache", "headwear": "none", "outfit": "tee" },
+  "stats": { "speed": 22, "power": 18, "weight": 10, "jump": 20, "reach": 18, "size": 12 },
+  "super": { "name": "THE FINAL STARE" },
+  "moves": {
+    "neutral": {
+      "style": "punch", "damage": 4, "knockback": 16, "growth": 10, "angle": [60, 20],
+      "hitbox": { "x": 22, "y": 24, "w": 18, "h": 12 },
+      "startup": 3, "active": 3, "recovery": 8
+    },
+    "side": {
+      "style": "swing", "damage": 11, "knockback": 30, "growth": 58, "angle": [80, 30],
+      "hitbox": { "x": 24, "y": 22, "w": 26, "h": 16 },
+      "startup": 9, "active": 3, "recovery": 18
+    },
+    "up": {
+      "style": "uppercut", "damage": 7, "knockback": 24, "growth": 40, "angle": [10, 90],
+      "hitbox": { "x": 4, "y": 46, "w": 22, "h": 22 },
+      "startup": 6, "active": 3, "recovery": 14
+    },
+    "air": {
+      "style": "kick", "damage": 5, "knockback": 18, "growth": 22, "angle": [60, 30],
+      "hitbox": { "x": 20, "y": 18, "w": 22, "h": 14 },
+      "startup": 4, "active": 5, "recovery": 10
+    },
+    "down": {
+      "style": "kick", "damage": 5, "knockback": 18, "growth": 20, "angle": [40, 50],
+      "hitbox": { "x": 22, "y": 4, "w": 28, "h": 10 },
+      "startup": 5, "active": 3, "recovery": 12
+    },
+    "dash": {
+      "style": "headbutt", "damage": 6, "knockback": 22, "growth": 30, "angle": [70, 30],
+      "hitbox": { "x": 20, "y": 28, "w": 20, "h": 16 },
+      "startup": 5, "active": 5, "recovery": 14
+    },
+    "airUp": {
+      "style": "headbutt", "damage": 5, "knockback": 20, "growth": 24, "angle": [10, 85],
+      "hitbox": { "x": 2, "y": 48, "w": 20, "h": 20 },
+      "startup": 4, "active": 4, "recovery": 10
+    },
+    "airDown": {
+      "style": "slam", "damage": 7, "knockback": 24, "growth": 30, "angle": [10, -80],
+      "hitbox": { "x": 0, "y": -6, "w": 22, "h": 18 },
+      "startup": 8, "active": 5, "recovery": 14
+    }
+  },
+  "special": {
+    "template": "dash",
+    "damage": 8, "knockback": 28, "growth": 45, "angle": [70, 35],
+    "hitbox": { "x": 20, "y": 20, "w": 26, "h": 22 },
+    "startup": 10, "active": 10, "recovery": 20,
+    "speed": 45
+  }
+}

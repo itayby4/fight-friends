@@ -134,7 +134,11 @@ export function setSavedClips(name: string, clips: { sheet: Sheet; strips: Recor
 export function refreshSaved(): void {
   roster.length = fileCount;
   rejected.length = fileRejected;
+  // A saved fighter that is now also in the characters folder (it was added
+  // to the game) shows once: the folder copy wins.
+  const fromFiles = new Set(roster.map((c) => c.name.toLowerCase()));
   for (const raw of loadSaved()) {
+    if (fromFiles.has(String(raw.name).toLowerCase())) continue;
     const id = `saved/${String(raw.name)}`;
     add(id, raw);
     const c = byId.get(id);
