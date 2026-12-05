@@ -1,0 +1,205 @@
+{
+  "format": 2,
+  "name": "Tommo",
+  "author": "Tommo",
+  "colors": {
+    "body": "#222629",
+    "trim": "#2ce8f5"
+  },
+  "look": {
+    "skin": "light",
+    "hair": "short",
+    "hairColor": "black",
+    "face": "beard",
+    "headwear": "none",
+    "outfit": "jacket"
+  },
+  "stats": {
+    "speed": 10,
+    "power": 22,
+    "weight": 18,
+    "jump": 14,
+    "reach": 26,
+    "size": 10
+  },
+  "moves": {
+    "neutral": {
+      "damage": 4,
+      "knockback": 14,
+      "growth": 12,
+      "angle": [
+        80,
+        25
+      ],
+      "hitbox": {
+        "x": 16,
+        "y": 28,
+        "w": 18,
+        "h": 12
+      },
+      "startup": 3,
+      "active": 3,
+      "recovery": 8,
+      "style": "punch"
+    },
+    "side": {
+      "damage": 11,
+      "knockback": 30,
+      "growth": 56,
+      "angle": [
+        85,
+        35
+      ],
+      "hitbox": {
+        "x": 18,
+        "y": 24,
+        "w": 24,
+        "h": 18
+      },
+      "startup": 9,
+      "active": 3,
+      "recovery": 18,
+      "style": "swing"
+    },
+    "up": {
+      "damage": 7,
+      "knockback": 22,
+      "growth": 34,
+      "angle": [
+        20,
+        95
+      ],
+      "hitbox": {
+        "x": 8,
+        "y": 46,
+        "w": 16,
+        "h": 22
+      },
+      "startup": 6,
+      "active": 4,
+      "recovery": 13,
+      "style": "uppercut"
+    },
+    "air": {
+      "damage": 6,
+      "knockback": 20,
+      "growth": 28,
+      "angle": [
+        80,
+        30
+      ],
+      "hitbox": {
+        "x": 16,
+        "y": 20,
+        "w": 22,
+        "h": 14
+      },
+      "startup": 5,
+      "active": 4,
+      "recovery": 11,
+      "style": "kick"
+    },
+    "down": {
+      "damage": 5,
+      "knockback": 18,
+      "growth": 16,
+      "angle": [
+        55,
+        65
+      ],
+      "hitbox": {
+        "x": 14,
+        "y": 4,
+        "w": 22,
+        "h": 10
+      },
+      "startup": 5,
+      "active": 3,
+      "recovery": 11,
+      "style": "kick"
+    },
+    "dash": {
+      "damage": 7,
+      "knockback": 22,
+      "growth": 26,
+      "angle": [
+        75,
+        40
+      ],
+      "hitbox": {
+        "x": 14,
+        "y": 26,
+        "w": 18,
+        "h": 16
+      },
+      "startup": 6,
+      "active": 4,
+      "recovery": 13,
+      "style": "headbutt"
+    },
+    "airUp": {
+      "damage": 6,
+      "knockback": 20,
+      "growth": 30,
+      "angle": [
+        15,
+        95
+      ],
+      "hitbox": {
+        "x": 4,
+        "y": 44,
+        "w": 18,
+        "h": 16
+      },
+      "startup": 5,
+      "active": 4,
+      "recovery": 11,
+      "style": "headbutt"
+    },
+    "airDown": {
+      "damage": 8,
+      "knockback": 24,
+      "growth": 36,
+      "angle": [
+        25,
+        -80
+      ],
+      "hitbox": {
+        "x": 4,
+        "y": 2,
+        "w": 20,
+        "h": 18
+      },
+      "startup": 8,
+      "active": 4,
+      "recovery": 15,
+      "style": "slam"
+    }
+  },
+  "special": {
+    "damage": 6,
+    "knockback": 18,
+    "growth": 20,
+    "angle": [
+      80,
+      30
+    ],
+    "hitbox": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0
+    },
+    "startup": 10,
+    "active": 1,
+    "recovery": 16,
+    "template": "projectile",
+    "speed": 38,
+    "size": 10,
+    "life": 55
+  },
+  "super": {
+    "name": "MAXIMUM CHILL DROP"
+  },
+  "shout": "PEACE OUT!"
+}
